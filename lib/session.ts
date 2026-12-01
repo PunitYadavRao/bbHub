@@ -1,8 +1,10 @@
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
 import { getSessionCookie } from "better-auth/cookies";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { presetAvatars, user } from "@/db/schema";
+import { colleges, presetAvatars, user } from "@/db/schema";
 import { getAuth } from "./auth";
 
 export type CurrentUser = {
@@ -49,3 +51,45 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
   return row ?? null;
 }
+
+export type Student = {
+  id: string;
+  username: string;
+  avatarId: string | null;
+  avatarUrl: string | null;
+  collegeId: string;
+  collegeName: string;
+  joinedAt: Date;
+  /** Server only: links this student to their posts. Never pass it to a client component. */
+  authorToken: string;
+};
+
+/**
+ * Gate for every signed-in page and server action: sends anyone else away.
+ * Cached per request.
+ */
+export const requireStudent = cache(async (): Promise<Student> => {
+  const me = await getCurrentUser();
+  if (!me) redirect("/join");
+  if (me.isBanned) redirect("/suspended");
+  if (!me.onboardingCompleted || !me.username || !me.collegeId) redirect("/join");
+
+  const [row] = await getDb()
+    .select({ authorToken: user.authorToken, joinedAt: user.createdAt, collegeName: colleges.name })
+    .from(user)
+    .innerJoin(colleges, eq(user.collegeId, colleges.id))
+    .where(eq(user.id, me.id))
+    .limit(1);
+  if (!row?.authorToken) redirect("/join");
+
+  return {
+    id: me.id,
+    username: me.username,
+    avatarId: me.avatarId,
+    avatarUrl: me.avatarUrl,
+    collegeId: me.collegeId,
+    collegeName: row.collegeName,
+    joinedAt: row.joinedAt,
+    authorToken: row.authorToken,
+  };
+});
