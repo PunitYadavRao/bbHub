@@ -1,17 +1,14 @@
 import { headers } from "next/headers";
+import Link from "next/link";
 import { getSessionCookie } from "better-auth/cookies";
-import { TransitionLink } from "@/components/page-transition";
 import { getCurrentUser } from "@/lib/session";
-
-const navButton =
-  "rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-brand-hover";
 
 /** Shown to visitors without a session, and while the session check streams in. */
 export function LoginButton() {
   return (
-    <TransitionLink href="/join" className={navButton} data-nav-cta="">
+    <Link href="/join" className="btn btn-dark btn-sm">
       Log in
-    </TransitionLink>
+    </Link>
   );
 }
 
@@ -25,12 +22,8 @@ export async function NavAuthButton() {
   if (!me || me.isBanned) return <LoginButton />;
 
   return (
-    <TransitionLink
-      href={me.onboardingCompleted ? "/home" : "/join"}
-      className={navButton}
-      data-nav-cta=""
-    >
+    <Link href={me.onboardingCompleted ? "/home" : "/join"} className="btn btn-dark btn-sm">
       {me.onboardingCompleted ? "Open BBHub" : "Finish signing up"}
-    </TransitionLink>
+    </Link>
   );
 }

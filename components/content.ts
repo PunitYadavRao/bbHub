@@ -1,15 +1,14 @@
-import type { GlyphName } from "./pixel-glyph";
+import type { LineIconName } from "./line-icons";
 
 /** Copy for the public landing page. */
 
-export type SectionId = "about" | "inside" | "drop" | "vault" | "footer";
-
 export const DOMAIN_NOTE = "Only @rishihood.edu.in & @nst.rishihood.edu.in";
 
-export const INTRO_LINES = [
-  "Verified campus access. Only Rishihood college Google accounts get in.",
-  "Zero real names on public posts. You’re a username, not a roll number.",
-  "Built for the nightly 9 PM drop and the campus stuff you check every day.",
+/** Made-up examples for the hero, labelled as a sneak peek. Not real posts. */
+export const PEEK = [
+  { alias: "Blue Lantern 7", text: "said “present sir” for my roommate. sir was looking right at me." },
+  { alias: "Quiet Mango 42", text: "today’s mess paneer: 2/10. the 2 is for courage." },
+  { alias: "Neon Otter 3", text: "whoever microwaves fish at 1 AM, we just want to talk." },
 ];
 
 export type Feature = {
@@ -17,7 +16,7 @@ export type Feature = {
   title: string;
   blurb: string;
   tags: [string, string, string];
-  art: GlyphName;
+  art: LineIconName;
 };
 
 export const FEATURES: Feature[] = [
@@ -40,7 +39,7 @@ export const FEATURES: Feature[] = [
     title: "Mess Menu Ratings",
     blurb: "Rate today’s dishes before you queue. Know what’s worth the walk.",
     tags: ["daily", "utility", "dishes"],
-    art: "bowl",
+    art: "cup",
   },
   {
     id: "wordle",
@@ -54,14 +53,14 @@ export const FEATURES: Feature[] = [
     title: "Hostel League",
     blurb: "Hostels earn points for being helpful. A weekly table and bragging rights.",
     tags: ["weekly", "team", "helpfulness"],
-    art: "flag",
+    art: "hostel",
   },
   {
     id: "issues",
     title: "Facilities Issue Board",
     blurb: "Report what’s broken in your hostel, upvote it and track the fix.",
     tags: ["hostels", "upvotes", "status"],
-    art: "board",
+    art: "megaphone",
   },
 ];
 
@@ -75,16 +74,4 @@ export const VAULT_LINES = [
   "Your college email stays locked in a private vault. It’s used once, to verify you.",
   "Public posts carry a one-way anonymous token, never your email.",
   "Every comment thread gives you a fresh alias, like Blue Lantern 7.",
-];
-
-export type MenuLink =
-  | { label: string; href: string }
-  | { label: string; section: SectionId };
-
-export const MENU_LINKS: MenuLink[] = [
-  { label: "Feed", href: "/home" },
-  { label: "Top 10 Today", section: "inside" },
-  { label: "Campus Wordle", section: "inside" },
-  { label: "Hostel League", section: "inside" },
-  { label: "Grievance", href: "/grievance" },
 ];
