@@ -17,7 +17,7 @@ export function SignOutButton() {
         await authClient.signOut();
         router.replace("/");
       }}
-      className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted transition hover:text-foreground disabled:opacity-50"
+      className="btn btn-line btn-sm"
     >
       Sign out
     </button>
