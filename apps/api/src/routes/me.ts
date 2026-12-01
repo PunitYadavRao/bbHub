@@ -2,7 +2,7 @@ import { CACHE_HEADERS } from "@bbhub/config";
 import { meStateQuerySchema } from "@bbhub/contracts";
 import { getDb, schema } from "@bbhub/db";
 import { zValidator } from "@hono/zod-validator";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { toPostCardDto } from "../lib/dto.js";
@@ -33,9 +33,7 @@ meRoute.get("/state", zValidator("query", meStateQuerySchema), async (c) => {
     const voteRows = await db
       .select({ targetId: schema.votes.targetId, value: schema.votes.value })
       .from(schema.votes)
-      .where(
-        and(eq(schema.votes.userId, actor.userId), sql`${schema.votes.targetId} = ANY(${ids})`),
-      );
+      .where(and(eq(schema.votes.userId, actor.userId), inArray(schema.votes.targetId, ids)));
     for (const v of voteRows) {
       votesMap[v.targetId] = v.value;
     }

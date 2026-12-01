@@ -64,42 +64,79 @@ class MemoryHotStore implements HotStore {
 }
 
 class IoRedisHotStore implements HotStore {
+  private readonly fallback = new MemoryHotStore();
+
   constructor(private readonly client: Redis) {}
 
+  private async run<T>(fn: () => Promise<T>, fallbackFn: () => Promise<T>): Promise<T> {
+    try {
+      if (this.client.status === "wait") {
+        await this.client.connect();
+      }
+      if (this.client.status !== "ready") {
+        return await fallbackFn();
+      }
+      return await fn();
+    } catch {
+      return await fallbackFn();
+    }
+  }
+
   async incrWindow(key: string, windowSec: number): Promise<number> {
-    const now = Date.now();
-    const cutoff = now - windowSec * 1000;
-    const member = `${now}-${Math.random().toString(36).slice(2, 10)}`;
-    const swKey = `sw:${key}`;
-    const pipeline = this.client.pipeline();
-    pipeline.zremrangebyscore(swKey, 0, cutoff);
-    pipeline.zadd(swKey, now, member);
-    pipeline.zcard(swKey);
-    pipeline.expire(swKey, windowSec + 10);
-    const results = await pipeline.exec();
-    const cardResult = results?.[2]?.[1];
-    return typeof cardResult === "number" ? cardResult : 1;
+    return this.run(
+      async () => {
+        const now = Date.now();
+        const cutoff = now - windowSec * 1000;
+        const member = `${now}-${Math.random().toString(36).slice(2, 10)}`;
+        const swKey = `sw:${key}`;
+        const pipeline = this.client.pipeline();
+        pipeline.zremrangebyscore(swKey, 0, cutoff);
+        pipeline.zadd(swKey, now, member);
+        pipeline.zcard(swKey);
+        pipeline.expire(swKey, windowSec + 10);
+        const results = await pipeline.exec();
+        const cardResult = results?.[2]?.[1];
+        return typeof cardResult === "number" ? cardResult : 1;
+      },
+      () => this.fallback.incrWindow(key, windowSec),
+    );
   }
 
   async zaddHot(scopeKey: string, score: number, postId: string): Promise<void> {
-    await this.client.zadd(scopeKey, score, postId);
-    await this.client.zremrangebyrank(scopeKey, 0, -1001);
+    await this.run(
+      async () => {
+        await this.client.zadd(scopeKey, score, postId);
+        await this.client.zremrangebyrank(scopeKey, 0, -1001);
+      },
+      () => this.fallback.zaddHot(scopeKey, score, postId),
+    );
   }
 
   async zrevrangeHot(scopeKey: string, limit: number): Promise<string[]> {
-    return this.client.zrevrange(scopeKey, 0, limit - 1);
+    return this.run(
+      () => this.client.zrevrange(scopeKey, 0, limit - 1),
+      () => this.fallback.zrevrangeHot(scopeKey, limit),
+    );
   }
 
   async get(key: string): Promise<string | null> {
-    return this.client.get(key);
+    return this.run(
+      () => this.client.get(key),
+      () => this.fallback.get(key),
+    );
   }
 
   async set(key: string, value: string, ttlSec?: number): Promise<void> {
-    if (ttlSec) {
-      await this.client.set(key, value, "EX", ttlSec);
-    } else {
-      await this.client.set(key, value);
-    }
+    await this.run(
+      async () => {
+        if (ttlSec) {
+          await this.client.set(key, value, "EX", ttlSec);
+        } else {
+          await this.client.set(key, value);
+        }
+      },
+      () => this.fallback.set(key, value, ttlSec),
+    );
   }
 }
 

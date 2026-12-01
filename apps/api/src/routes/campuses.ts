@@ -8,7 +8,7 @@ import { campusSearchQuerySchema, suggestCampusInputSchema } from "@bbhub/contra
 import { getDb, schema, uuidv7 } from "@bbhub/db";
 import { ALL_MODULES } from "@bbhub/modules";
 import { zValidator } from "@hono/zod-validator";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { toCampusSummary, toPostCardDto } from "../lib/dto.js";
 import type { ApiEnv } from "../lib/middleware.js";
@@ -279,7 +279,7 @@ campusesRoute.get("/:slug/top/:date", async (c) => {
         ? and(
             eq(schema.posts.campusId, campus.id),
             eq(schema.posts.status, "visible"),
-            sql`${schema.posts.id} = ANY(${snapshot.postIds})`,
+            inArray(schema.posts.id, snapshot.postIds),
           )
         : and(eq(schema.posts.campusId, campus.id), eq(schema.posts.status, "visible")),
     )

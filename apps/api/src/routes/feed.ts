@@ -180,10 +180,7 @@ feedRoute.get("/", zValidator("query", feedQuerySchema), async (c) => {
           .select()
           .from(schema.postMedia)
           .where(
-            and(
-              sql`${schema.postMedia.postId} = ANY(${postIds})`,
-              eq(schema.postMedia.status, "ready"),
-            ),
+            and(inArray(schema.postMedia.postId, postIds), eq(schema.postMedia.status, "ready")),
           )
       : [];
 
