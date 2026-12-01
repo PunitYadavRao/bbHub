@@ -28,7 +28,7 @@ function subscribe(onTick: () => void) {
 const readClock = () => format(msUntilDrop(Date.now()));
 const serverClock = () => "--:--:--";
 
-/** Time left until tonight's 9 PM IST drop, in large numerals. */
+/** Time left until tonight's 9 PM IST drop, in Pixelify numerals. */
 export function DropCountdown() {
   const left = useSyncExternalStore(subscribe, readClock, serverClock);
   return (

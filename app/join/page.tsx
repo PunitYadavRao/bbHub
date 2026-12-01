@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { DOMAIN_NOTE } from "@/components/content";
-import { SiteShell } from "@/components/site-shell";
+import { BrandLockup } from "@/components/brand-lockup";
 import { googleEnabled } from "@/lib/auth";
 import { CAMPUS_EMAIL_ERROR } from "@/lib/domain-guard";
 import { getCurrentUser } from "@/lib/session";
@@ -15,21 +14,17 @@ export const metadata: Metadata = {
 
 export default function JoinPage({ searchParams }: PageProps<"/join">) {
   return (
-    <SiteShell>
-      <main className="center grid-lines">
-        <div className="sheet">
-          <p className="mono eyebrow">Campus accounts only</p>
-          <h1 className="title">Take your seat on the bench.</h1>
-          <p className="mb-6 text-sm text-muted">{DOMAIN_NOTE}</p>
-          <Suspense fallback={<CardSkeleton />}>
-            <JoinGate searchParams={searchParams} />
-          </Suspense>
-        </div>
-        <p className="text-balance text-center text-xs text-muted">
-          Student-run. Not affiliated with any university administration.
-        </p>
-      </main>
-    </SiteShell>
+    <main className="flex flex-1 flex-col items-center px-4 py-5 sm:px-6">
+      <BrandLockup size="sm" />
+      <div className="flex w-full flex-1 items-center justify-center py-8">
+        <Suspense fallback={<CardSkeleton />}>
+          <JoinGate searchParams={searchParams} />
+        </Suspense>
+      </div>
+      <p className="max-w-sm text-balance text-center text-xs text-muted">
+        Student-run. Not affiliated with any university administration.
+      </p>
+    </main>
   );
 }
 
@@ -56,5 +51,5 @@ function describeError(code: string | string[] | undefined): string | null {
 }
 
 function CardSkeleton() {
-  return <div className="h-12 w-full animate-pulse rounded-md bg-surface-2" />;
+  return <div className="h-11 w-full max-w-xs animate-pulse rounded-xl bg-surface" />;
 }
