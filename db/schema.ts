@@ -1,13 +1,4 @@
-import {
-  bigint,
-  boolean,
-  index,
-  integer,
-  pgTable,
-  primaryKey,
-  text,
-  timestamp,
-} from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 // Colleges and the email domains that prove membership (subdomains included).
 // Adding a college means inserting one row.
@@ -123,38 +114,5 @@ export const posts = pgTable(
   },
   (table) => [
     index("posts_college_status_created_idx").on(table.collegeId, table.status, table.createdAt),
-    index("posts_author_idx").on(table.authorToken),
-  ],
-);
-
-export const postVotes = pgTable(
-  "post_votes",
-  {
-    postId: text("post_id")
-      .notNull()
-      .references(() => posts.id, { onDelete: "cascade" }),
-    authorToken: text("author_token").notNull(),
-    value: integer("value").notNull(), // 1 or -1
-  },
-  (table) => [
-    primaryKey({ columns: [table.postId, table.authorToken] }),
-    index("post_votes_author_idx").on(table.authorToken),
-  ],
-);
-
-export const comments = pgTable(
-  "comments",
-  {
-    id: text("id").primaryKey(),
-    postId: text("post_id")
-      .notNull()
-      .references(() => posts.id, { onDelete: "cascade" }),
-    authorToken: text("author_token").notNull(),
-    body: text("body").notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-  },
-  (table) => [
-    index("comments_post_idx").on(table.postId, table.createdAt),
-    index("comments_author_idx").on(table.authorToken),
   ],
 );

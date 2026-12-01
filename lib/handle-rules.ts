@@ -56,10 +56,3 @@ export function validateHandleFormat(raw: string): HandleCheck {
   }
   return { valid: true };
 }
-
-/** Same word list for posts and replies, matched on whole words only. */
-export function hasBlockedWord(text: string): boolean {
-  const words = new Set(text.toLowerCase().split(/[^a-z]+/));
-  // "bc" and "mc" are ordinary abbreviations in prose, so they only block handles.
-  return BLOCKED_WORDS.some((word) => word.length > 2 && words.has(word));
-}

@@ -3,7 +3,7 @@ import { randomInt } from "node:crypto";
 export { normalizeHandle, validateHandleFormat } from "./handle-rules";
 
 // Hand-picked so every generated handle is safe to show publicly.
-export const ADJECTIVES = [
+const ADJECTIVES = [
   "Cosmic", "Silent", "Velvet", "Midnight", "Lazy", "Sleepy", "Turbo", "Neon",
   "Rapid", "Quiet", "Golden", "Crimson", "Lucky", "Fuzzy", "Witty", "Brave",
   "Mellow", "Stormy", "Frosty", "Sunny", "Swift", "Cheeky", "Chill", "Sneaky",
@@ -11,7 +11,7 @@ export const ADJECTIVES = [
   "Electric", "Hidden", "Lunar", "Solar", "Misty", "Cozy", "Zesty", "Nimble",
 ];
 
-export const NOUNS = [
+const NOUNS = [
   "Panda", "Hawk", "Chai", "Maggi", "Lantern", "Falcon", "Otter", "Nebula",
   "Cipher", "Owl", "Bench", "Spark", "Samosa", "Tiger", "Comet", "Koala",
   "Raven", "Mango", "Pebble", "Rocket", "Walrus", "Parrot", "Biscuit", "Dosa",
