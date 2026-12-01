@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Get pnpm store path
+        id: pnpm-cache
+        run: echo "dir=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - name: Restore pnpm store cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-cache.outputs.dir }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Core code quality gates
+        run: |
+          pnpm security:scan
+          pnpm format:check
+          pnpm boundaries
+          pnpm lint
+          pnpm typecheck
+          pnpm exports:check
+
+      - name: Start Postgres, Redis, and Mailpit
+        run: docker compose up -d --wait postgres redis mail
+
+      - name: Run migrations, seed, and RLS checks
+        env:
+          DATABASE_URL: postgresql://bbhub_admin:bbhub-admin-local@localhost:5432/bbhub
+          APP_DATABASE_URL: postgresql://bbhub_app:bbhub-app-local@localhost:5432/bbhub
+        run: |
+          pnpm db:migrate
+          pnpm db:seed
+          pnpm db:rls-check
+
+      - name: Run unit tests & coverage thresholds
+        run: pnpm test:coverage
+
+      - name: Production build (apps & packages)
+        run: pnpm build
+
+      - name: Stop services
+        if: always()
+        run: docker compose down --volumes

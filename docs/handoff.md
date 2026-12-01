@@ -1,193 +1,497 @@
-# BBHub landing: handoff for a new chat
 
-Last updated 2026-11-25. Start a new chat with: "Read docs/handoff.md and docs/landing-motion-spec.md, then continue."
+BBHub Global — Build Handoff
+Dec 2, 2026 · @DJ
 
-## Rules from the owner (follow these first)
+1. The reimagined product
+   BBHub becomes every campus's back bench: one page per university on Earth (about 32,000 at launch), readable by anyone with no login, and writable only by verified students of that campus. Today's site is one campus (Rishihood), Google-domain login only, and features hard-wired to that one campus. The rebuild turns each of those features into a module any campus can switch on.
+   Core rules
+   • Read is free, write is verified. Every feed, post, campus page and leaderboard is public and loads with no account. Login is asked for only at the moment someone taps Post, Vote, Comment or Report.
+   • Verify by college email, not by Google. Most colleges outside a few do not run Google Workspace. Verification is a 6-digit code sent to any email on a domain mapped to that campus. Fallbacks: ID-card upload reviewed by an admin, or a vouch from 2 verified students.
+   • Anonymous by default, accountable underneath. The public sees an alias per thread ("Blue Lantern 7") or an optional handle. The server always knows which account wrote what, so bans and rate limits work.
+   • Every campus exists from day one, but unlocks with people. A campus page is seeded (logo, name, city, empty feed, join counter) until N verified students join (start with N = 10). Then it becomes live and its modules turn on. "23 of 10 needed from IIT Delhi" is the growth loop: students share the link to unlock their own campus.
+   Product surfaces
+   Surface
+   What it is
+   Who sees it
+   Campus page /c/iit-delhi
+   Feed, today's drop, top 10, modules
+   Anyone
+   Global feed /
+   Best of all live campuses today, plus your campus pinned
+   Anyone
+   Country and city feeds /in, /in/delhi
+   Same ranking, scoped by geography
+   Anyone
+   Campus search
+   Type-ahead over 32k names, acronyms, aliases
+   Anyone
+   Post composer
+   Text, up to 4 images, poll, post as alias or handle
+   Verified only
+   Profile /@handle
+   Optional public handle, verified-campus badge, karma
+   Anyone (handle posts only)
+   Admin app admin.bbhub.app
+   Campus data, moderation, verification queue
+   Staff and campus mods
+   Campus modules (today's features, generalised; each campus toggles them)
+   • 9 PM Drop: one question at 9 PM in the campus's own time zone, with a 24-hour crown for the top answer. Plus a weekly global drop all campuses answer.
+   • Top 10 Today: ranked and archived per campus, per country, globally.
+   • Mess ratings, Campus Wordle, Hostel League, Issue Board: same mechanics; hostel and mess lists are per-campus config rows, not code.
+   • New: Bench Wars: campus vs campus leaderboards (most active, funniest drop answers) to drive cross-campus traffic.
+   • New: Campus Q&A for applicants: prospective students ask, verified students answer. This is the search-traffic engine, since "is X college good" is a top query in India.
+2. University data: the world list, domains and logos
+   No single source has everything, so merge four open datasets keyed on the ROR ID, then add India's AISHE list because India is where most of the users will be. All core sources are CC0 or MIT, so the data can be stored and served freely.
+   Source
+   What it gives
+   Size (checked 2 Dec 2026)
+   License
+   Role
+   OpenAlex institutions API filter=type:education
+   Name, acronyms, alt names, homepage, logo/seal URL (Wikimedia), city, lat/lng, ROR, Wikidata ID
+   31,863 education institutions; 2,347 in India
+   CC0
+   Primary spine
+   ROR data dump (Zenodo, monthly)
+   Canonical ID, names in many languages, domains, links, parent/child relations
+   ~120k orgs of all types; filter type=education
+   CC0 (GeoNames location data CC BY 4.0)
+   Canonical IDs, monthly refresh
+   Hipo university-domains-list
+   Email domains per university
+   10,275 universities, 10,599 domains; only 478 in India
+   MIT
+   Email-domain to campus mapping
+   Wikidata SPARQL (by QID from OpenAlex)
+   Logo file (P154), website (P856), founded (P571), students (P2196), Instagram/X handles
+   Matches most OpenAlex rows
+   CC0
+   Enrichment
+   AISHE directory (India)
+   Every registered college with AISHE code, state, district, affiliating university
+   1,289 universities, 48,246 colleges, 15,221 standalone institutions (AISHE 2023-24)
+   Government open data
+   India colleges (NST, Rishihood-style campuses live here)
+   Logos: a 4-step fallback chain, cached into your own R2
+3. Wikimedia logo or seal from OpenAlex image_url or Wikidata P154 (often SVG).
+4. logo.dev by domain: free tier of 500K requests a month, attribution required on the free plan. Clearbit's free logo API shut down on 8 Dec 2025, so do not build on it. Read logo.dev's terms before storing copies.
+5. Site favicon (apple-touch-icon or /favicon.ico) scraped once from the homepage.
+6. Generated monogram: acronym on a colour derived from a hash of the campus ID. Never show a broken image.
+   Every logo is normalised once by a worker (trim, square, 256 px and 64 px WebP), stored at logos/{campus_id}/{sha8}.webp, and served from your CDN. Pages never hot-link third-party logo URLs at runtime. Logos are trademarks; show them only to identify the campus, and honour takedown requests from a university fast.
+   Ingestion pipeline (a packages/campus-data CLI run monthly by a cron job)
+7. Pull OpenAlex (cursor paging, select= only the fields needed), the latest ROR dump, Hipo JSON and the AISHE sheet into staging_* tables. Keep the raw files in R2 under datasets/{source}/{date}/ so any import can be replayed.
+8. Match. Join on ROR ID first. Then match Hipo rows by registrable domain (use tldts for eTLD+1, so cs.mit.edu and mit.edu meet). Then fuzzy-match names within the same country with Postgres pg_trgm similarity > 0.6. Anything below goes to an admin review queue, not auto-merge.
+9. Merge into campuses with a stable UUID, a slug (iit-delhi; add -city or -country on collision), type (university, college, standalone), and parent_id for affiliated colleges.
+10. Protect manual edits. A campus_overrides table holds every admin edit field by field. Re-imports write to source columns only, and the read model applies overrides on top, so a monthly refresh never wipes a fix.
+11. Fill gaps from users. "Can't find your college?" opens a form (name, city, website, email domain). It lands in the admin queue; once approved it gets a slug and goes live as seeded.
+    Email domains are the hardest part to get right. Store them in their own table (campus_domains), allow many per campus, mark each one student, staff or alumni, and let campus mods propose new ones. Reject free-mail domains (gmail, outlook, yahoo) and shared domains outright with a blocklist; never trust a domain just because a user typed it.
+12. Stack and architecture
+    Run everything on Cloudflare's network next to R2, with Postgres as the source of truth and Redis for anything hot. Reads are served from edge cache and never touch Postgres on a cache hit. Writes go through one typed API and fan out through queues, so the request a student waits on stays small.
+    Layer
+    Pick
+    Why
+    Web app
+    Next.js (App Router) on Cloudflare Workers via OpenNext
+    Keeps today's code; same network as R2 and the API
+    API
+    Hono on Cloudflare Workers (apps/api), zod-validated, Hono RPC types shared to clients
+    One API for web, admin and a future Expo app
+    Database
+    Postgres (Neon) through Cloudflare Hyperdrive, Drizzle ORM
+    Relational data, row-level checks, branching for previews
+    Hot store
+    Upstash Redis
+    Rate limits, vote counters, ranked feed sorted sets, OTP throttles
+    Jobs
+    Cloudflare Queues + Cron Triggers
+    Image processing, rank recompute, 9 PM drop per time zone, notifications
+    Media
+    R2 + Cloudflare Images binding
+    No egress fees; server-side re-encode strips metadata
+    Auth
+    Better Auth (email OTP, username, admin plugins)
+    Self-hosted, Postgres-backed, no per-user fees
+    Email
+    Amazon SES for volume (Resend while small)
+    OTP mail must land in college inboxes; set SPF, DKIM, DMARC on day one
+    Bot defence
+    Cloudflare Turnstile (invisible) + WAF rate rules
+    Free; token checked server-side on sign-up, OTP send and post
+    Search
+    Postgres pg_trgm + unaccent for campus search; Meilisearch later for post search
+    32k campus names fit easily in Postgres
+    Observability
+    Sentry (errors), PostHog (product analytics), Workers Logs
+    Find slow paths and abuse early
+    Cost anchors (Cloudflare list prices, checked 2 Dec 2026): R2 storage is $0.015 per GB-month with free egress; writes are $4.50 per million and reads $0.36 per million, after a free 10 GB, 1M writes and 10M reads each month. Images transformations are $0.50 per 1,000 unique, after 5,000 free a month. That is why the posting pipeline below creates fixed variants once at upload, instead of resizing on every view.
+    The three paths never share a bottleneck: reads are mostly answered by the cache, writes return as soon as the row is saved, and image bytes go from the phone to R2 without passing through the API.
+13. Monorepo folder structure
+    One pnpm + Turborepo monorepo with three deployable apps (public web, admin, API), a set of background workers, and shared packages. Campus features live in packages/modules, so adding a feature never means editing campus code, and turning it on for a campus is one database row.
+    bbhub/
+    ├─ apps/
+    │  ├─ web/                          # bbhub.app (Next.js, public, read-without-login)
+    │  │  ├─ app/
+    │  │  │  ├─ (public)/
+    │  │  │  │  ├─ page.tsx             # global feed
+    │  │  │  │  ├─ c/[campus]/page.tsx  # campus feed
+    │  │  │  │  ├─ c/[campus]/drop/     # tonight's 9 PM drop + crown
+    │  │  │  │  ├─ c/[campus]/top/[date]/
+    │  │  │  │  ├─ c/[campus]/p/[postId]/
+    │  │  │  │  ├─ c/[campus]/m/[module]/   # mess, wordle, hostel-league, issues
+    │  │  │  │  ├─ [country]/[[...city]]/   # /in, /in/delhi
+    │  │  │  │  ├─ u/[handle]/
+    │  │  │  │  └─ search/
+    │  │  │  ├─ (auth)/join/            # email -> OTP -> pick handle
+    │  │  │  └─ sitemap.ts, robots.ts   # 32k campus pages in sitemap index
+    │  │  └─ features/                  # feed, composer, post-card, drop, verify
+    │  ├─ admin/                        # admin.bbhub.app (Next.js, behind Cloudflare Access)
+    │  │  └─ app/{campuses,domains,verification,reports,users,modules,imports,audit}/
+    │  ├─ api/                          # api.bbhub.app (Hono on Workers)
+    │  │  └─ src/
+    │  │     ├─ routes/{feed,posts,comments,votes,media,campuses,drops,reports,me,admin}/
+    │  │     └─ middleware/{session,require-verified,campus-scope,rate-limit,turnstile,audit}.ts
+    │  └─ workers/
+    │     ├─ media/                     # queue consumer: validate, re-encode, variants, NSFW check
+    │     ├─ ranker/                    # cron: hot scores, Top 10 snapshots, Bench Wars
+    │     ├─ scheduler/                 # cron every 15 min: open drops where local time = 21:00
+    │     └─ notifier/                  # email + web push fan-out
+    ├─ packages/
+    │  ├─ db/                           # Drizzle schema, migrations, seed, RLS helpers
+    │  ├─ contracts/                    # zod schemas for every API input and output
+    │  ├─ auth/                         # Better Auth config, roles, domain check
+    │  ├─ ranking/                      # pure scoring functions + unit tests
+    │  ├─ media/                        # browser compression, R2 key builders
+    │  ├─ moderation/                   # text/image checks, word lists, PII scrubber
+    │  ├─ campus-data/                  # ingestion CLI: OpenAlex, ROR, Hipo, AISHE, Wikidata
+    │  ├─ modules/                      # drop, mess, wordle, hostel-league, issues, qna
+    │  ├─ ui/                           # shadcn components, design tokens
+    │  └─ config/                       # tsconfig, eslint, tailwind preset
+    ├─ infra/                           # wrangler.toml per app, R2 CORS + lifecycle JSON, Terraform
+    ├─ docs/                            # ADRs, runbooks, this handoff
+    └─ .github/workflows/               # typecheck, test, migrate, deploy per app
+    Rules that keep it scalable
+    • Module contract. Each module in packages/modules/<key></key> exports { key, configSchema, apiRoutes, components, jobs }. The campus_modules table stores enabled and a JSON config per campus (for example, the hostel list for Hostel League). Web, API and workers load modules from one registry.
+    • Campus scope everywhere. Every user-content table carries campus_id. The campus-scope middleware resolves the campus from the path and checks membership before any write.
+    • Contracts first. Web, admin and a later apps/mobile (Expo) import types from packages/contracts; the API validates the same schemas, so client and server cannot drift.
+    • Admin is its own deploy on its own subdomain and cookie, gated twice: Cloudflare Access (staff identity) and a role check in the API. A bug in the public app cannot reach admin routes.
+14. Data model
+    Postgres holds the truth; every ID is a UUIDv7, which sorts by time, so feeds page by ID with no offset scans. Emails are never stored in plain text, so a leaked database cannot reveal which student wrote what.
+    Table
+    Key columns
+    Notes
+    campuses
+    id, slug (unique), name, short_name, aliases[], type, parent_id, country_code, region, city, lat, lng, tz, logo_key, website, ror_id, openalex_id, wikidata_id, aishe_code, status (seeded, live, paused, hidden), member_count
+    GIN trigram index on name + aliases for search; tz drives the 9 PM drop
+    campus_domains
+    domain (PK), campus_id, kind (student, staff, alumni), status (active, pending, blocked), source
+    One campus, many domains; pending rows need admin approval
+    campus_overrides
+    campus_id, field, value (jsonb), editor_id, at
+    Admin edits that survive re-imports
+    campus_modules
+    campus_id, module_key, enabled, config (jsonb)
+    Per-campus feature switches and config
+    users
+    id, email_hmac (unique), handle (citext, unique, nullable), role, status (active, limited, shadowbanned, banned), karma, created_at
+    email_hmac = HMAC-SHA256(lower(email), server pepper). The OTP goes to the address the user just typed; it is never saved
+    memberships
+    user_id, campus_id, method (email, id_card, vouch), kind, verified_at, expires_at, is_primary
+    Re-verify yearly; graduates move to alumni
+    posts
+    id, campus_id, author_id, as_handle, kind (text, image, poll, drop_answer, issue, question), body, media_count, up, down, comment_count, hot, status (visible, held, removed), created_at
+    Indexes: (campus_id, id DESC) and (campus_id, hot DESC), both partial WHERE status='visible'
+    post_media
+    id, post_id, key_base, width, height, thumbhash, bytes, status
+    Variants share key_base; see section 7
+    comments
+    id, post_id, parent_id, author_id, body, up, down, depth, created_at
+    Max depth 2 keeps threads readable on mobile
+    votes
+    PK (user_id, target_type, target_id), value (+1 or -1), created_at
+    Counts live in Redis and are flushed to rows every minute
+    reports
+    id, target_type, target_id, reporter_id, reason, status, handled_by
+    Auto-hide after N weighted reports
+    drops
+    id, campus_id (null = global), question, opens_at, closes_at, crown_comment_id
+    Created by the scheduler worker
+    verification_requests
+    id, user_id, campus_id, method, evidence_key, status, reviewer_id
+    ID-card images sit in a private bucket and are deleted on decision
+    audit_log
+    actor_id, action, target, before, after, ip_hash, at
+    Append-only; every admin and mod action
+    Aliases need no table. A thread alias is computed: HMAC(secret, user_id + post_id) picks an adjective, a noun and a number ("Blue Lantern 7"). The same person gets the same alias inside one thread and an unrelated one in the next, and nobody can link the two without the server secret.
+    Module tables sit beside these, each with campus_id: mess_items and mess_ratings, wordle_results, hostel_points, issues and issue_updates, qna_questions.
+15. Identity: browse free, verify once, post anonymously
+    A visitor never sees a login wall. The join sheet appears only when they act, already set to the campus whose page they are on, and the action they started finishes by itself after verification. Target: under 40 seconds from tapping Post to the post being live.
+    Join flow
+16. Tap Post, Vote or Comment. The draft is saved to local storage first, so nothing typed is lost.
+17. Type college email. The client checks the domain against campus_domains as they type and shows "IIT Delhi email" or "We don't know this domain yet".
+18. Send code. An invisible Turnstile token is checked server-side, then limits apply: 3 codes per email per hour, 10 per IP per hour. A 6-digit code, valid 10 minutes, 5 tries.
+19. Enter code. The account is created (email_hmac only), membership is written, and a 90-day httpOnly session cookie is set.
+20. Pick a handle, or skip. 3 to 20 characters, a-z 0-9 _, reserved words and slurs blocked. Skipping means alias-only posting.
+21. The saved draft posts automatically and the user lands on it.
+    If the campus already uses Google Workspace (as Rishihood does), "Continue with Google" verifies in one tap by checking the token's hosted-domain claim. Today's flow keeps working.
+    When there is no college email (common for Indian colleges)
+    • Unknown domain: the user can propose it. It goes live after admin approval, sped up when 3 different people pass OTP on the same domain for the same campus.
+    • ID card: upload to a private bucket, reviewed by a campus mod or admin, image deleted on decision.
+    • Vouch: 2 verified members of that campus approve. Vouched members get tighter limits for their first 7 days.
+    Badges and trust
+    Badge
+    How it is earned
+    Shown on
+    Verified, campus name
+    Email OTP or Google hosted domain
+    Handle posts and profile
+    Verified by ID
+    ID-card review
+    Handle posts and profile
+    Vouched
+    2 member approvals
+    Profile only
+    Alumni
+    Expired student membership or alumni domain
+    Handle posts and profile
+    Campus mod
+    Appointed by admin
+    Everywhere
+    Official
+    University or club account, checked by admin
+    Everywhere
+    Alias posts show only "Verified student", never the handle. Trust levels in the style of Discourse (0 to 3) sit underneath: new accounts get lower posting limits, images only after day 1, and no links until trust level 1. Trust rises with account age and upvotes received, and falls with upheld reports.
+    Privacy promises to keep in code: no plain-text email anywhere; author IDs never sent to clients; deleting an account turns its posts into "[deleted]" or removes them, as the user chooses. India's Digital Personal Data Protection Act 2023 applies, so publish a grievance contact and keep a data-deletion path.
+22. Posting pipeline: images that feel instant
+    The trick that makes posting feel instant is to start uploading the moment a photo is picked, while the student is still typing the caption. Compression happens on the phone, the bytes go straight to R2 without passing through your API, and the author sees their post immediately from local previews while the server finishes the work in the background.
+    Step by step
+23. Pick photo. Decode with createImageBitmap(file, { imageOrientation: 'from-image' }) inside a Web Worker so the UI never stutters.
+24. Compress on device. Resize to 1600 px on the long edge with OffscreenCanvas, encode WebP at quality 0.8 with convertToBlob (native and fast). Typical phone photo: 4 to 8 MB in, 200 to 400 KB out. Also compute a ThumbHash placeholder (about 25 bytes). Re-encoding through canvas drops EXIF, including GPS, which matters a lot for an anonymous app. Use jSquash (WASM, Apache-2.0) only if you later want AVIF.
+25. Get an upload slot. POST /media/uploads with count, sizes and types. The API checks session, trust level and rate limit, then returns one presigned PUT URL per file, valid 10 minutes, with Content-Type and Content-Length signed in so the client cannot swap in a bigger or different file (sign with `aws4fetch`; test this once against R2, and step 5 re-checks the size anyway). Key: tmp/{uploadId}.webp.
+26. Upload in the background with progress, 2 retries, and an AbortController if the user removes the photo.
+27. Submit. POST /posts with body, media IDs and an idempotency key (a double-tap never makes two posts). The API checks each tmp/ object exists and matches the signed size, writes the post as processing, enqueues one media job, and returns. The client inserts the post at the top of the feed using local previews.
+28. Media worker (queue consumer): reads the temp object, runs the Images binding .info() (free) to confirm format and dimensions, then writes two variants with .transform() and .output(): 1080.webp and 480.webp. It runs the image moderation check, marks post_media ready, flips the post to visible, and deletes the temp file. Usually done in under 3 seconds.
+29. Clean-up. An R2 lifecycle rule deletes anything under tmp/ after 1 day, so abandoned uploads cost nothing.
+    Cost of step 6: 2 transformations per image, so about $1 per 1,000 images after the free 5,000 transformations a month. To cut that to zero later, have the client upload both sizes, keep only the free .info() check on the server, and strip WebP metadata chunks in the worker.
+    Bucket and key layout
+    bbhub-media   (public, served at media.bbhub.app, Cache-Control: public, max-age=31536000, immutable)
+    m/{yyyy}/{mm}/{mediaId}/1080.webp
+    m/{yyyy}/{mm}/{mediaId}/480.webp
+    logos/{campusId}/{sha8}-256.webp
+    logos/{campusId}/{sha8}-64.webp
+    tmp/{uploadId}.webp                 (lifecycle: delete after 1 day)
 
-- **Never** add a `Co-Authored-By` line (or any AI attribution) to commits. Commit and push only when asked.
-- When asked to commit: stage the code, **not** `CleanShot 2026-11-25 at 12.13.19 AM.mp4` (screen recording in the repo root) and never `.env.local` or other secrets. Don't print secret values.
-- Make only the changes that were asked for. Don't resize or restyle anything else (the owner was unhappy when the tagline size was changed unasked).
-- Brand: one red `#E8262B` (`var(--brand)`) everywhere, transitions included. Pure black background. Pixelify wordmark with the two capital B's in red. Tagline exactly: `We’ve got your back , you’ve got the bench.`
-- Look and feel: match https://en.college.icds.ai/ in feel (small airy type, small line icons, triangle mesh, blob cursor, red bar wipes), built clean-room: no copied code, images, video or text.
-
-## Stack
-
-Next.js 16.4.6 (App Router, `cacheComponents`, `partialPrefetching`, `reactCompiler`), React 19.3, Tailwind v4, GSAP 3.15.1 with ScrollTrigger, Lenis 1.3.28, Google sign-in (`app/api/auth/[...all]`). `npm run dev` serves port 3000. `npm run build` must pass.
-
-Important Next 16 behaviour: when you navigate away, the previous page is kept alive but hidden (React `<Activity>`, `display: none`). Effects clean up on hide and run again on show, with DOM and state preserved. This caused the red-screen bug (see below).
-
-## Files
-
-| File | What it does |
-| --- | --- |
-| `app/page.tsx` | Landing: `<LandingShell authSlot={…}><Scenes /></LandingShell>` |
-| `app/layout.tsx` | Wraps the app in `<PageTransition>` |
-| `app/grievance/page.tsx` | Placeholder grievance page (needs the real officer's details) |
-| `app/globals.css` | Theme tokens and the site-wide `.page-wipe` route transition (9 red bars, loading "BB" tile while waiting) |
-| `components/page-transition.tsx` | `PageTransition` (idle → cover → wait → reveal) and `TransitionLink` (plays the wipe for internal left-clicks) |
-| `components/auth-buttons.tsx` | `LoginButton` / `NavAuthButton` (use `TransitionLink`, `data-nav-cta`) |
-| `components/landing/stage.ts` | `STAGE_QUERY`: desktop ≥1024px and no reduced motion. Only then does the animated stage run |
-| `components/landing/content.ts` | All copy: intro lines, 6 feature cards, drop and vault lines, menu links |
-| `components/landing/scenes.tsx` | Server markup: Hero, Statement, Intro, Inside (cards), Drop, Vault, Footer. Hero icon layout = `LEFT_ICONS` / `RIGHT_ICONS` |
-| `components/landing/landing-shell.tsx` | Client shell: header, menu, load curtain, wipes w1–w5, mesh canvas, rail, goo filter and cursor dots. Lazy-loads `motion.ts` |
-| `components/landing/motion.ts` | The desktop stage: Lenis, the ScrollTrigger-scrubbed master timeline, intro, pointer parallax; starts the mesh and cursor |
-| `components/landing/mesh.ts` | Drifting triangle mesh on a canvas (nodes, hairlines, faint facets, soft lights, a few red nodes) |
-| `components/landing/cursor.ts` | Blob cursor: 10 red dots, goo filter, `mix-blend-mode: difference`, idle wobble, swells over links |
-| `components/landing/line-icons.tsx` | Original thin line icons (isometric desk, books, laptop, hostel, bench, Wordle tiles, cubes, pyramid; flat bulb, chat, crown, trophy, lock, mask, bell, clock, plane, pencil, gamepad, headphones, cup, megaphone; small fillers) |
-| `components/landing/pixel-glyph.tsx` | Older pixel-art glyphs, still used on feature cards, vault boxes and the side glyphs of later scenes |
-| `components/landing/site-menu.tsx`, `flip-button.tsx`, `countdown.tsx` | Full-screen menu, flip-label buttons, 9 PM IST countdown |
-| `components/landing/landing.css` | All landing styles. Static layout first; `.bbh-landing[data-stage="on"]` rules turn on the stage |
-| `docs/landing-motion-spec.md` | What REA observed on the reference site and how BBHub maps to it |
-
-## What REA found on the reference site (en.college.icds.ai)
-
-- **Stack:** Barba.js page transitions, GSAP, Lottie, a webpack `cursor.js`. Desktop sections are fixed layers driven by scroll; mobile (≤1023px) is a plain stacked page.
-- **Type scale:**
-  - `html { font-size: 8px }`, but 6px on screens with device pixel ratio ≥1.25 and **4px at ≥1.5 (every Retina Mac)**. That is why it looks so small on the owner's MacBook (1512×982 CSS px at 2×).
-  - Sizes in rem:
-    - hero logo 18.5rem (13rem at ≤1440px); "College" pill 10rem (6rem)
-    - statement 8rem and 10rem
-    - section titles 6rem; big titles 12–13.25rem
-    - paragraph 2.25rem with a 3rem line height (2rem at ≤1200px); "scroll down" 2rem, lowercase, #A4A4A4
-    - card titles 3rem; tags 1.5rem uppercase pills
-    - footer 2rem and 1.625rem
-    - menu links 7rem; menu close button a 6rem circle
-- **Hero icons:** `.oneVecsL/.oneVecsR`, background-image columns 415px wide and 200vh tall at 50–60% background size. Thin isometric line art with one green accent, repeating down each side.
-- **Triangle mesh:** `.noise`, a fixed full-screen looping video (`transitions/noise.webm`) at z-index 10000, opacity 0.5, `mix-blend-mode: luminosity`. A radial mask keeps the centre almost clear (0.13).
-- **Cursor:**
-  - Structure: `#cursor.Cursor` holds 10 spans, each 3.25rem, white, scaled `1 − 0.05·i`.
-  - Follow: each frame the chain moves 35% of the way towards the next dot. 150ms after the mouse stops, the tail dots wobble on sines.
-  - Goo filter: `filter: url(#goo)`, built from feGaussianBlur 6, feColorMatrix alpha `35 −15`, then feComposite atop.
-  - Colour: `mix-blend-mode: difference`, so the blob's colour changes over every section. `* { cursor: none !important }` hides the system cursor.
-- Raw captures were saved to the scratchpad of the old chat (temporary, may be gone): `rea/net/*_style.css`, `_res.css`, `_cursor.js`, `outline_desktop.txt`, screenshots.
-
-## Red-screen bug (fixed, keep it fixed)
-
-- **Symptom:** after visiting another page and coming back (browser back, logo link or a menu link), scrolling to the top showed a solid red screen.
-- **Cause:** Next 16 hides the landing (`display: none`) before effect cleanup. `gsap.matchMedia().revert()` then left `translate(0px, 0px)` on a wipe bar, so the bar stayed in its covering position. When the timeline ran again, its `fromTo` steps restored that state when scrolling back past them.
-- **Fix in `motion.ts`:**
-  - an explicit `gsap.set` starting state for every animated property each time the stage starts
-  - a deterministic timeline (`fromTo` with `immediateRender: false` and `lazy: false`)
-  - the stage always starts at scroll 0 under the curtain
-- **Other parts of the fix:**
-  - `landing-shell.tsx` closes the menu when the page is hidden
-  - the route wipe shows a loading tile if the next page is slow
-- **Rule:** any new animated property in `motion.ts` needs an entry in the starting-state `gsap.set` block and a `fromTo` in the timeline. Anything animated outside GSAP (mesh, cursor) must reset its inline styles in its stop function.
-
-## Changes from the latest request (small type, icons, mesh, cursor)
-
-- **Type scale** (`landing.css`, plus the tagline classes in `scenes.tsx`), all much smaller:
-  - hero title max 3.6rem (was 7.25rem); watermark max 13rem (was 30rem)
-  - section titles about 2.9–4.6rem max; body 0.9–1.05rem
-  - cards: title 1rem, text 0.78rem, tags 0.6rem; buttons 0.78rem
-  - header: logo 1.65rem tile with 0.88–1rem word, menu button 2.15rem, Log in 0.74rem
-  - menu links max 3.1rem; footer 0.64–0.74rem
-  - "scroll down" is lowercase
-- **Hero icons:** the 12 chunky pixel glyphs became 40 small line icons (20 per side, 5–44px) in staggered columns 30vw wide. Lines are `#7a7a82`, accents red, with pointer parallax by depth.
-- **Mesh:** `mesh.ts` and `.bbh-mesh`: a fixed canvas, z-index 45 (over scenes and wipes, under the rail, menu, header and cursor). It uses `screen` blend at 0.72 opacity with a radial mask that keeps the centre faint, and runs only while the stage is on.
-- **Cursor:** `cursor.ts` and `.bbh-cursor`: 18px red dots in a 320px box that follows the pointer (the filter only works inside it). Over black it's red, over red it's black; over white text the overlap shows teal. The system cursor is hidden only while the blob shows.
-
-## Glowing mesh, background logos and phone mode (second request on 2026-11-25)
-
-- **REA:** the reference's triangle background is a looping video, `transitions/noise.webm`, served as media with 206 responses. Its look: a slowly turning 3D network, thicker and brighter near lines, glowing nodes, bokeh dust. That video is the reference's own asset, so it is **not** used. `mesh.ts` recreates the look in canvas:
-  - points in a rotating 3D box; turns with scroll and leans with the mouse
-  - near/far line widths with a glow pass, glow-sprite nodes (some red)
-  - bokeh motes and two breathing light leaks
-  - opacity 0.95 on black scenes and 0.5 over red (`data-scene-tone="red"`)
-- **Background logos:** `EdgeIcons` in `scenes.tsx`. Each black scene (statement, Inside the Bench, vault, footer) has 5 line icons, always including the new isometric `ai` chip, plus tiny fillers. They float gently (CSS `translate` keyframes). They replaced the vault's pixel side glyphs.
-- **Phones and tablets** (`lite.ts`, loaded by `landing-shell.tsx` when `STAGE_QUERY` doesn't match and motion is allowed):
-  - the light mesh, scroll reveals (`data-reveal="on"`, `data-rv`, `data-in`) and a letter-by-letter hero title
-  - hero icons shown, with the middle band (`.bbh-col__glyph--mid`) hidden
-  - cards become a horizontal swipe carousel with a "swipe →" hint
-  - Reduced motion gets the plain static page.
-
-## Cursor, navbar, menu theme, end loop (third request on 2026-11-25)
-
-- **Cursor** (`cursor.ts`): REA showed the reference's `cursor.js` algorithm and its look on a Retina screen (a tiny dot at rest, a small teardrop when moving). It is matched exactly:
-  - 10 dots, 13px each, scaled `1 − 0.05·i`
-  - the chain follow factor is 0.35
-  - after 150ms idle, the dots past the first three wobble with range `w/2 − w/2·scale + 2`
-  - goo filter: blur 6, alpha `35 −15`
-  - no hover swell
-- **Navbar:** `data-nav="full" | "center"` on `.bbh-landing`.
-  - Desktop: a `nav()` flip at 0.3s in the motion timeline.
-  - Phones: an IntersectionObserver on the hero in `lite.ts`.
-  - When centred, the logo and Log in leave completely and the menu button glides to the top centre via `translate: calc(var(--nav-pad) + 1.075rem - 50vw)`.
-- **Menu theme:** `data-menu-open` holds the theme chosen when the menu opens. It's `red` over dark scenes and `ink` (black layers, red hover text) over red scenes. On phones, `lite.ts` tracks the tone of the scene under the navbar. Header tone rules use `[data-scene-tone="red"]:not([data-menu-open])` or `[data-menu-open="red"]`.
-- **End loop**, like the reference's `scripts.js`, which runs its last wipe then `scrollTo(0, 0)` and replays the intro:
-  - A sixth wipe, `w6`, covers the page after the footer.
-  - When the timeline reaches 0.999, `motion.ts` stops Lenis, shows the red curtain, `jumpTo(0)` and replays the intro (`playIntro(false)`), then starts Lenis again.
-- **Removed:** the stacked BBHUB watermark behind the hero title.
-- **Test notes:**
-  - `sweep.mjs` stops at 95% of the page, before the loop.
-  - It scrolls to the top before clicking Log in, because Log in hides past the hero.
-
-## Mascot, cards and the stray BB (fourth request on 2026-11-25)
-
-- **Stray "BB":** it showed at the top-left on the dev server because `.page-wipe__mark` was in the DOM permanently and its CSS hadn't applied there. `page-transition.tsx` now renders it only while `phase === "wait"`, with a CSS fade-in keyframe.
-- **Mascot:** a `mascot` line icon in `line-icons.tsx` (robot in a suit straightening a red tie, inside a round badge). It sits in both hero columns and in every black scene's `EdgeIcons`.
-- **Feature cards** (`FeatureCard` in `scenes.tsx`, `.bbh-card*` in `landing.css`):
-  - dark glass card with a gradient hairline border (`::before` mask) that glows red under the pointer
-  - pointer spotlight and a ±6–8° 3D tilt (pointer vars set in `landing-shell.tsx`)
-  - art panel: triangle-lattice texture, red halo and a large floating line icon (`CARD_ICONS` maps the pixel glyph names)
-  - outlined Pixelify number, a "live" chip holding the first tag, the remaining tags, and an arrow button that turns red and rotates on hover
-
-## Later tweaks (2026-11-25)
-
-- **Statement scene:** the mascot moved to (34%, 80%), clear of the centred menu button.
-- **Two-tone lines:** the "What's this place?" heading is black and about 15% bigger. The intro and 9 PM drop lines use Pixelify and split in two (first half `.bbh-intro__lit`, white; second half `.bbh-intro__ink`, black) via `halves()` in `scenes.tsx`.
-- **Pixel click** (`landing-shell.tsx`, `.bbh-burst`), from the owner's reference video of a pixel hand pointer:
-  - eight 3px-pixel rays (stair-step diagonals) jump outward in 3 hard steps and vanish in one cut after 0.42s
-  - colour: brand red over black; white over red scenes, red wipes and the red menu
-  - skipped with reduced motion
-- Don't commit the owner's reference video in the repo root (`vecteezy_click-icon-pixel-animation-hand-pointer-pressing-button-on_23950034.mp4`).
-
-## Stage on every screen size (2026-11-25)
-
-- `STAGE_QUERY` is now just `(prefers-reduced-motion: no-preference)`, so phones and tablets run the same scroll stage as laptops: wipes, scene transitions, the triangle mesh (light mode below 1024px wide) and the end loop. The load curtain runs at all sizes too.
-- The progress rail is hidden below 640px wide, where it would overlap text. The swipe-carousel CSS applies only to the static layout (`:not([data-stage="on"])`).
-- Only reduced-motion visitors get the static stacked page now. `lite.ts` is no longer reached (it only loads when the stage query fails and motion is allowed, which can't happen any more).
-
-## Phones on the dev server (2026-11-25)
-
-- **Why phones got a plain page:** Next 16 dev blocks its dev scripts (and the HMR websocket) for any host but `localhost`. A phone opening `http://<laptop-ip>:3000` (or a browser on `127.0.0.1`) therefore never hydrated.
-- **Fix:** `allowedDevOrigins` in `next.config.ts`, covering private ranges only (`10.*.*.*`, `192.168.*.*`, `172.*.*.*`, `127.0.0.1`, `*.local`). This is dev-only; production was never affected.
-- **Touch feel:** Lenis now runs with `syncTouch: true` (`syncTouchLerp: 0.075`), so swipes glide with the same weighted feel as the laptop wheel.
-- **Testing touch:** emulate swipes with CDP `Input.dispatchTouchEvent` against `http://<laptop-ip>:3000`.
-
-## Full experience even with "reduce motion" (2026-11-25)
-
-- The owner's phones showed only the static page. The live site worked in Chromium and WebKit (iPhone and iPad emulation), so the cause was the device's reduced-motion setting: Android "Remove animations" (often switched on by battery saver) or iOS "Reduce Motion".
-- At the owner's request, the landing now ignores that setting:
-  - `STAGE_QUERY = "all"`
-  - the page-wipe, the pixel click, the load curtain and the CSS animations no longer have reduced-motion fallbacks
-- To honour the setting again, set `STAGE_QUERY` back to `(prefers-reduced-motion: no-preference)` and restore the removed `@media (prefers-reduced-motion: reduce)` blocks (see git history).
-- Live site: https://bbhub.app (Netlify project `bbhub-app`, auto-deploys `main`).
-
-## Paged touch: one swipe = one scene (2026-11-25)
-
-- **When it applies:** touch screens (`(hover: none) and (pointer: coarse)`), via "Paged touch" in `motion.ts`.
-- **How it works:**
-  - A GSAP `Observer` catches vertical swipes.
-  - Each swipe glides the stage with `lenis.scrollTo(..., { lock, force })` to the next or previous resting point: hero, statement (t=1.75), `about`, one stop per card along the track (a stop covers about 0.6 of the screen width), `drop`, `vault`, `footer`, then the end, which triggers the loop.
-  - Duration is 1.1–2.4s by distance, with an ease-in-out curve.
-  - Native touch scroll is off (`html.bbh-paged`, `touch-action: none`). Lenis `syncTouch` is off.
-  - The swipe lock is released on a timer, because the end-of-page loop cuts the glide short.
-- **Unchanged:** laptops keep continuous wheel scrolling. The earlier "60% touch distance" slowdown was removed.
-
-## How to test
-
-- `npx tsc --noEmit -p .`, `npx eslint components/landing`, `npm run build`, then `npx next start -p 3100`.
-- Browser checks used Playwright from `/Users/punitp/.npm-global/lib/node_modules/rea-agents/node_modules/playwright-core/index.mjs` with chrome-headless-shell at `/Users/punitp/Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell`.
-- **Regression sweep for the red screen** (`sweep.mjs <base> back|link|menu`):
-  1. Load `/`, wait 3.6s, then record a signature (visible scenes, covering wipe, text lines in their clips, menu state) at every 400px of scroll, down and then up.
-  2. Leave via Log in, the logo link or the Grievance menu link, then come back.
-  3. Record the same signatures again. The result must be `diffs: 0` with no red over the hero at the top.
-- Check at the owner's screen size, 1512×862 at 2× scale.
-
-## Open items
-
-- Nothing is committed yet.
-- `/grievance` needs the real grievance officer's name and contact.
-- A headless browser against `npm run dev` did not start the stage (the static layout showed); production works. Not yet explained; the owner's real browser on dev did run the stage.
-- Not done: the feature cards, vault boxes and later-scene side glyphs still use the pixel glyphs. Change them only if asked.
+bbhub-private (never public, read only through short-lived signed URLs)
+  verify/{requestId}.webp             (ID cards, deleted on decision)
+  datasets/{source}/{date}/...        (raw OpenAlex, ROR, Hipo, AISHE files)
+  exports/{userId}/{date}.zip         (data-export requests)
+Keys never contain campus slugs or user IDs, since slugs change and user IDs would leak authorship. Media IDs are UUIDv7, every object is write-once, and nothing ever needs a cache purge except removals.
+Delivery:  with the 480 and 1080 widths, ThumbHash painted first, loading="lazy" and decoding="async" on everything except the first post's image, which gets fetchpriority="high". Limits: 4 images per post, 5 MB per original before compression, no images until trust level 0 has passed day 1. Video can come later through Cloudflare Stream.
+8. Feed, ranking and speed
+Use a Reddit-style hot score that is fixed at vote time, so freshness comes from the timestamp built into the score rather than from a decay job that rescans every post. New posts naturally beat old ones; a post needs ten times the votes to beat one posted a "half-life" later. Feeds stay identical for every logged-out visitor, so they can be cached at the edge.
+\text{hot} = \operatorname{sign}(s)\cdot\log_{10}\big(\max(|s|,1)\big) + \frac{t_{\text{created}} - t_0}{H}
+Here s = weighted upvotes minus downvotes plus 0.5 per comment from distinct users, t is in seconds, and H is the half-life constant. Start with H = 45,000 s (12.5 hours) for campus feeds, as Reddit does, and H = 21,600 s (6 hours) for country and global feeds so they turn over faster. Tune H per scope from data later.
+Sorts
+Sort
+How
+Where
+Hot (default)
+Score above, from a Redis sorted set per scope: hot:c:{campusId}, hot:cc:{country}, hot:global, each trimmed to 1,000 IDs
+Every feed
+Today
+Posts since local midnight in the campus time zone, ordered by hot
+Campus tab; replaces the old Top 10 page
+Top 10 Today
+At 00:00 local, the scheduler snapshots the day's top 10 into top10_snapshots, linked at /c/{campus}/top/{date}
+Campus archive and SEO
+Latest
+UUIDv7 order
+Everywhere
+Top
+Net score within a window (week, month, all)
+Campus and global
+Global feed fairness. A campus of 40,000 should not drown a campus of 400. Before a post enters hot:global, subtract log10(active members of its campus) times a small factor, and require minimum velocity (for example, 5 votes in its first hour) plus a clean moderation result.
+Vote integrity. Votes on your own posts count zero. Each vote is weighted by trust level (0.25 for new accounts up to 1.0). Many votes from one IP range or from accounts created the same day are down-weighted, and vote-ring detection runs as a nightly job later.
+Speed: how a feed request stays fast
+• Cache what everyone sees. First page of every campus, country and global feed: Cache-Control: s-maxage=15, stale-while-revalidate=60 at the Cloudflare edge. Post pages: s-maxage=30. Campus metadata and logos: 1 day.
+• Personalise with a thin overlay. Logged-in clients load the same cached feed, then call GET /me/state?ids=... for their own votes and memberships, served from Redis in one round trip. The page stays cacheable for everyone.
+• Cursor pagination only. Hot pages by (hot, id), Latest by id. Never OFFSET.
+• Votes never wait on Postgres. The vote endpoint writes to Redis (counter and sorted-set score) and returns; a queue writes the vote row and a cron flushes counters every 60 seconds.
+• Client. TanStack Query for caching, TanStack Virtual for long lists, prefetch the next page at 70% scroll, optimistic UI for votes and posts. A "3 new posts" pill polls the cached head ID every 30 seconds rather than holding a websocket open; only the 9 PM drop page uses a Durable Object websocket for its live countdown and vote ticker.
+Targets to hold: first content under 1.2 s on a mid-range Android over 4G in India; feed API p95 under 150 ms; post visible to others under 3 s after Submit.
+9. Admin app: running 32,000 campuses
+One admin app serves two kinds of people: BBHub staff, who see everything, and campus mods, who see only their own campus. Every screen is a table plus a side panel, built with shadcn/ui and TanStack Table (or Refine to move faster), and every action writes to audit_log with a required reason.
+Screen
+What it does
+Staff
+Campus mod
+Campuses
+Search all campuses; edit fields (saved as overrides); merge duplicates; set status (seeded, live, paused, hidden), time zone, logo; toggle modules and their config
+All campuses
+Own campus: modules, hostel and mess lists
+Domains
+Approve proposed domains, block domains, see sign-ups per domain
+Yes
+Propose only
+Imports
+Run the monthly import as a dry run, review the diff (new, changed, conflicting rows), clear the fuzzy-match queue, then apply
+Yes
+No
+Verification
+ID-card and vouch queue with approve or reject; evidence deleted on decision
+Yes
+Own campus
+Moderation
+Reports sorted by weight; remove, hold, warn, mute, ban, shadowban; bulk actions; author's other content by internal number only
+Yes
+Own campus
+Users
+Find by handle, or by typing an email (hashed and matched, never listed); change role, status, trust
+Yes
+No
+Drops
+Question bank, schedule per campus or global, pick crowns when votes tie
+Yes
+Own campus
+Growth
+Unlock progress per seeded campus, daily actives, posts, report rate
+Yes
+Own campus
+Audit log
+Who did what, when, with before and after values
+Yes
+No
+Roles: super_admin, staff, data_editor (campuses, domains, imports only), campus_mod (scoped by campus_id), user. The API enforces role and scope on every admin route; the UI hiding a button is never the protection.
+Protecting anonymity from your own mods. Campus mods never see which account wrote an alias post. They act on the post; the server applies a ban to the hidden author. Only super_admin can resolve an author for a legal request, and that action is logged and needs a second admin to approve it.
+Access: admin.bbhub.app sits behind Cloudflare Access (staff email allow-list), then a Better Auth session with a passkey or second factor, then the role check. Three locks, each independent.
+10. Backend safety
+The biggest risk for an anonymous campus app is not a hacker; it is students using it to target a named person. Anonymous campus apps have been shut down by exactly that. So safety here has two halves: hard technical controls, and content controls that hold risky posts before they spread.
+Threats and defences
+Threat
+Defence
+Fake sign-ups and bot farms
+Invisible Turnstile checked server-side on OTP send and sign-up; only mapped campus domains accepted; disposable and free-mail domains blocked
+OTP guessing
+6 digits, 10-minute expiry, 5 tries then a 1-hour lock on that email, constant-time compare
+Spam and flooding
+Per-user and per-IP limits below (@upstash/ratelimit, sliding window), trust levels, duplicate-text hash check, Cloudflare WAF rate rules in front
+Doxxing, harassment, naming people
+Every post and comment passes the free OpenAI omni-moderation-latest check (text and images) plus a PII scrubber (phone numbers, emails, roll numbers, addresses). Flagged content is held for review, not published. Weighted reports auto-hide at a threshold
+Illegal or explicit images
+Same moderation call on the 480 px variant; Cloudflare's CSAM Scanning Tool turned on for the media domain; never send suspected CSAM to a third-party API
+Broken access control (editing someone else's post, posting into another campus)
+Every write route checks session, membership of that campus, and ownership in the API; Postgres row-level security as a second layer for the most sensitive tables
+Injection and XSS
+Drizzle parameterised queries; zod on every input; post text rendered as plain text or a strict Markdown subset with no raw HTML; links get rel="nofollow ugc noopener"; strict Content-Security-Policy with nonces
+Session theft and CSRF
+httpOnly, Secure, SameSite=Lax cookies; Better Auth origin checks; sessions revocable from settings
+Malicious uploads
+Signed type and size, server-side format check, re-encode, served from a separate cookie-less domain with X-Content-Type-Options: nosniff
+Unmasking a poster
+No stored emails, EXIF stripped, HMAC aliases, IPs kept only as a daily-rotated salted hash for abuse limits, author IDs never sent to clients
+Admin account takeover
+Cloudflare Access, passkeys, scoped roles, full audit log, two-admin approval to reveal an author
+Data loss
+Neon point-in-time restore, plus a nightly encrypted pg_dump to the private bucket; restore drill once a month
+Leaked secrets
+Wrangler secrets only; one R2 token per bucket with least privilege; secret scanning in CI; rotate every 90 days
+Starting rate limits (tune with real data)
+Action
+New account (trust 0)
+Trusted (trust 2+)
+OTP codes
+3 per email per hour, 10 per IP per hour
+Same
+Posts
+3 per day
+30 per day
+Comments
+20 per hour
+120 per hour
+Votes
+100 per hour
+300 per hour
+Images
+0 on day 1, then 8 per day
+60 per day
+Reports
+10 per day
+50 per day
+Legal groundwork before scaling in India: BBHub becomes an intermediary under India's IT Rules 2021 and handles personal data under the DPDP Act 2023. Appoint a grievance officer, publish terms and a takedown process, keep the takedown workflow in the admin app, and have a lawyer check retention periods and response deadlines before launch.
+11. Open-source repos and agent skills to use
+Every repo below was checked to exist on 2 Dec 2026. Libraries go straight into the build; the large community apps are for reading how they solved ranking, trust and moderation. Lemmy and Mastodon are AGPL and Discourse is GPL, so take ideas from them, not code, unless BBHub is open-sourced under a compatible licence.
+Libraries to build on
+Repo
+Use it for
+better-auth/better-auth
+Email OTP, username, admin roles, sessions
+honojs/hono
+The API on Workers, with typed RPC clients
+drizzle-team/drizzle-orm
+Schema, migrations, typed queries
+opennextjs/opennextjs-cloudflare
+Running the Next.js app on Workers
+upstash/ratelimit-js
+Sliding-window rate limits from Workers
+mhart/aws4fetch
+Signing R2 presigned URLs with extra signed headers
+evanw/thumbhash
+Tiny image placeholders
+jamsinclair/jSquash
+WASM AVIF/WebP encoders if canvas is not enough
+remusao/tldts
+Registrable-domain parsing for college emails
+disposable-email-domains/disposable-email-domains
+Blocklist for throwaway email domains
+Hipo/university-domains-list
+University email domains (MIT)
+ourresearch/openalex-guts
+How OpenAlex models institutions, if import edge cases need it
+TanStack/virtual
+Smooth long feeds on low-end phones
+refinedev/refine
+Faster admin CRUD screens
+t3-oss/create-t3-turbo
+Reference Turborepo layout with shared packages and an Expo app
+Apps to study
+Repo
+What to learn
+LemmyNet/lemmy
+Hot and Active ranking with log scores and gravity; community-scoped moderation (the closest analogue to campus-scoped feeds)
+discourse/discourse
+Trust levels, flag weighting, rate limits by trust, review queue design
+bluesky-social/social-app
+A fast React Native and web feed client: virtualised lists, optimistic posting, image composer
+mastodon/mastodon
+Media processing pipeline, report handling, admin moderation tools
+openai/moderation-api-release
+Moderation categories and evaluation data for tuning thresholds
+Agent skills for building it with Claude Code
+• cloudflare/skills: Workers, R2, Queues, Hyperdrive, Wrangler conventions. Install with /plugin marketplace add cloudflare/skills.
+• better-auth/skills: Better Auth setup and best practices. Install with npx skills add better-auth/skills.
+• vercel-labs/agent-skills: React and Next.js performance rules.
+• anthropics/skills: frontend-design and other general skills.
+Put this handoff in docs/HANDOFF.md and a short CLAUDE.md at the repo root that points to it, so every coding session starts from the same decisions.
+12. Roadmap and open questions
+Ship in four phases of about 12 weeks in total at a solo-developer pace, and do not start a phase until the previous gate's numbers are met. The durations are estimates to adjust once Phase 0 shows real velocity.
+Each gate is a number you can check from logs or the admin Growth screen, not a feeling that the phase is done.
+Open questions to settle before Phase 1
+[ ] Unlock threshold: is 10 verified students the right number to turn a seeded campus live, or should it scale with campus size?
+[ ] Migration: what does today's bbhub.app store, and how do current Rishihood accounts and posts map onto the new users, memberships and posts tables?
+[ ] Name: does "BackBencher Hub" work worldwide, or only as the India brand?
+[ ] Staff and faculty: allowed in at all, and if so, can they post anonymously?
+[ ] Indexing: should anonymous posts be searchable on Google, or only campus pages and Q&A answers?
+[ ] Legal: who is the grievance officer, and which lawyer reviews terms and retention before launch?
+Sources
+Counts for OpenAlex and Hipo were pulled live on 2 Dec 2026; prices are Cloudflare list prices on that date.
+• OpenAlex: list institutions API and institution fields
+• Hipo university-domains-list
+• ROR data dump on Zenodo
+• AISHE 2023-24 institution counts and AISHE college directory on AIKosh
+• logo.dev Clearbit migration notes
+• Cloudflare R2 pricing, Images pricing, Images binding, R2 presigned URLs
+• Cloudflare Turnstile server-side validation
+• Better Auth email OTP plugin
+• OpenAI moderation guide
+• Upstash ratelimit
+• Ranking: How Hacker News ranking works, How Reddit ranking works, Lemmy ranking notes
+• Current bbhub.app (fetched 2 Dec 2026) for today's features

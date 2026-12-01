@@ -1,0 +1,39 @@
+{
+  "name": "@bbhub/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/dev.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bbhub/auth": "workspace:*",
+    "@bbhub/campus-data": "workspace:*",
+    "@bbhub/config": "workspace:*",
+    "@bbhub/contracts": "workspace:*",
+    "@bbhub/db": "workspace:*",
+    "@bbhub/media": "workspace:*",
+    "@bbhub/moderation": "workspace:*",
+    "@bbhub/modules": "workspace:*",
+    "@bbhub/ranking": "workspace:*",
+    "@hono/node-server": "^1.14.1",
+    "@hono/zod-validator": "^0.7.2",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.10.6",
+    "ioredis": "^5.6.1",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@bbhub/tsconfig": "workspace:*",
+    "@cloudflare/workers-types": "^4.20250503.0",
+    "@types/node": "^22.15.0",
+    "dotenv": "^17.2.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,21 @@
+# Media Queue Consumer Worker
+name = "bbhub-worker-media"
+main = "../../apps/workers/media/src/index.ts"
+compatibility_date = "2026-02-01"
+compatibility_flags = ["nodejs_compat"]
+
+[images]
+binding = "IMAGES"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "bbhub-media"
+
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "REPLACE_WITH_HYPERDRIVE_ID"
+
+[[queues.consumers]]
+queue = "bbhub-media-jobs"
+max_batch_size = 5
+max_retries = 3

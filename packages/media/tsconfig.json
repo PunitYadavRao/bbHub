@@ -1,0 +1,10 @@
+{
+  "extends": "@bbhub/tsconfig/library.json",
+  "compilerOptions": {
+    "lib": ["DOM", "ES2023"],
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["src/**/*.test.ts"]
+}

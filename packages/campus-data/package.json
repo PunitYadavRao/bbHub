@@ -1,0 +1,35 @@
+{
+  "name": "@bbhub/campus-data",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src",
+    "test": "vitest run",
+    "ingest": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@bbhub/auth": "workspace:*",
+    "@bbhub/config": "workspace:*",
+    "@bbhub/db": "workspace:*",
+    "@bbhub/media": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@bbhub/tsconfig": "workspace:*",
+    "@types/node": "^22.15.0",
+    "dotenv": "^17.2.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

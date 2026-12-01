@@ -1,0 +1,7 @@
+**/public/**
+**/dist/**
+**/.next/**
+**/.open-next/**
+**/.wrangler/**
+**/node_modules/**
+**/coverage/**

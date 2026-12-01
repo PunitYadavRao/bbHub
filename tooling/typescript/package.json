@@ -1,0 +1,12 @@
+{
+  "name": "@bbhub/tsconfig",
+  "version": "1.0.0",
+  "private": true,
+  "files": [
+    "base.json",
+    "library.json",
+    "nextjs.json",
+    "react-library.json",
+    "worker.json"
+  ]
+}

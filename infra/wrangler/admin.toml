@@ -1,0 +1,11 @@
+name = "bbhub-admin"
+main = "../../apps/admin/.open-next/worker.js"
+compatibility_date = "2026-02-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "../../apps/admin/.open-next/assets"
+binding = "ASSETS"
+
+[observability]
+enabled = true

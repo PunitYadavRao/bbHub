@@ -1,0 +1,15 @@
+[
+  {
+    "AllowedOrigins": [
+      "https://bbhub.app",
+      "https://www.bbhub.app",
+      "https://admin.bbhub.app",
+      "http://localhost:3000",
+      "http://localhost:3001"
+    ],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["Content-Type", "Content-Length", "x-amz-*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]

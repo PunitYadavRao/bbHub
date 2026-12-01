@@ -1,0 +1,24 @@
+{
+  "name": "@bbhub/worker-media",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bbhub/db": "workspace:*",
+    "@bbhub/media": "workspace:*",
+    "@bbhub/moderation": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@bbhub/tsconfig": "workspace:*",
+    "@cloudflare/workers-types": "^4.20250503.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

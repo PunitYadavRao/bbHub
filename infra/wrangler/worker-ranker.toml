@@ -1,0 +1,11 @@
+name = "bbhub-worker-ranker"
+main = "../../apps/workers/ranker/src/index.ts"
+compatibility_date = "2026-02-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "REPLACE_WITH_HYPERDRIVE_ID"
+
+[triggers]
+crons = ["*/1 * * * *"]
