@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { BrandLockup } from "@/components/brand-lockup";
+import { SiteShell } from "@/components/site-shell";
 import { getCurrentUser } from "@/lib/session";
 import { SignOutButton } from "./sign-out-button";
 
@@ -10,11 +10,9 @@ export const metadata: Metadata = { title: "BBHub" };
 
 export default function HomePage() {
   return (
-    <main className="flex flex-1 flex-col">
-      <Suspense fallback={<HomeSkeleton />}>
-        <HomeContent />
-      </Suspense>
-    </main>
+    <Suspense fallback={<HomeSkeleton />}>
+      <HomeContent />
+    </Suspense>
   );
 }
 
@@ -24,22 +22,23 @@ async function HomeContent() {
 
   if (me.isBanned) {
     return (
-      <div className="flex flex-1 items-center justify-center p-6 text-center">
-        <p className="max-w-sm text-sm text-muted">
-          This account has been suspended. If you think this is a mistake, contact the BBHub team.
-        </p>
-      </div>
+      <SiteShell>
+        <main className="center grid-lines">
+          <p className="sheet text-sm text-muted">
+            This account has been suspended. If you think this is a mistake, contact the BBHub team.
+          </p>
+        </main>
+      </SiteShell>
     );
   }
 
   if (!me.onboardingCompleted || !me.username) redirect("/join");
 
   return (
-    <>
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6">
-        <BrandLockup size="sm" />
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 rounded-full border border-border bg-surface py-1 pl-1.5 pr-3">
+    <SiteShell
+      action={
+        <>
+          <div className="flex items-center gap-2 rounded-full border border-border-strong py-1 pl-1.5 pr-3">
             {me.avatarUrl ? (
               <Image
                 src={me.avatarUrl}
@@ -50,36 +49,39 @@ async function HomeContent() {
                 className="size-6 rounded-full"
               />
             ) : (
-              <div className="flex size-6 items-center justify-center rounded-full bg-white/10 text-[10px] font-bold">
+              <div className="flex size-6 items-center justify-center rounded-full bg-surface-2 text-[10px] font-bold">
                 {me.username.slice(0, 2).toUpperCase()}
               </div>
             )}
-            <span className="text-xs font-medium text-zinc-200">{me.username}</span>
+            <span className="max-w-24 truncate text-xs font-medium sm:max-w-none">{me.username}</span>
           </div>
           <SignOutButton />
-        </div>
-      </header>
-
-      <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
-        <div className="rounded-2xl border border-border bg-surface p-6">
-          <h1 className="text-xl font-bold">
-            Welcome to BBHub, <span className="text-brand">{me.username}</span>
+        </>
+      }
+    >
+      <main className="center grid-lines">
+        <div className="sheet">
+          <p className="mono eyebrow">Verified</p>
+          <h1 className="title">
+            Welcome to BBHub, <span className="text-muted">{me.username}</span>
           </h1>
-          <p className="mt-1.5 text-sm text-muted">
-            You&apos;re verified through your college Google account. Your email stays private and is
-            never linked to anything you post.
+          <p className="text-sm text-muted">
+            You&apos;re verified through your college Google account. Your email stays private and is never linked to
+            anything you post.
           </p>
           <p className="mt-4 text-sm text-muted">The campus feed is coming next.</p>
         </div>
-      </div>
-    </>
+      </main>
+    </SiteShell>
   );
 }
 
 function HomeSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
-      <div className="h-32 animate-pulse rounded-2xl bg-surface" />
-    </div>
+    <SiteShell>
+      <main className="center grid-lines">
+        <div className="sheet h-56 animate-pulse" />
+      </main>
+    </SiteShell>
   );
 }

@@ -13,25 +13,18 @@ type Props = {
   initialError: string | null;
 };
 
-const primaryButton =
-  "w-full rounded-xl bg-brand py-2.5 text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-50";
-
 export function JoinFlow({ signedIn, googleEnabled, initialError }: Props) {
   if (!signedIn) {
     return <GoogleStep googleEnabled={googleEnabled} initialError={initialError} />;
   }
-  return (
-    <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 sm:p-7">
-      <ProfileStep />
-    </div>
-  );
+  return <ProfileStep />;
 }
 
 function ErrorBox({ message }: { message: string }) {
   return (
     <div
       role="alert"
-      className="w-full rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-center text-xs text-danger"
+      className="w-full rounded-md border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-center text-xs text-danger"
     >
       {message}
     </div>
@@ -58,13 +51,13 @@ function GoogleStep({ googleEnabled, initialError }: Omit<Props, "signedIn">) {
   }
 
   return (
-    <div className="flex w-full max-w-xs flex-col items-center gap-3">
+    <div className="flex w-full flex-col items-center gap-3">
       {error && <ErrorBox message={error} />}
       <button
         type="button"
         onClick={handleGoogle}
         disabled={loading || !googleEnabled}
-        className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-white py-3 text-sm font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+        className="btn btn-line w-full"
       >
         {loading ? <Loader2 className="size-4 animate-spin" /> : <GoogleLogo />}
         Sign in with Google
@@ -196,8 +189,8 @@ function ProfileStep() {
   }
 
   const tabClass = (active: boolean) =>
-    `rounded-lg py-1.5 font-medium transition ${
-      active ? "bg-white/10 text-foreground" : "text-muted hover:text-foreground"
+    `rounded-md py-1.5 font-medium transition ${
+      active ? "bg-brand text-white" : "text-muted hover:text-foreground"
     }`;
 
   return (
@@ -205,12 +198,12 @@ function ProfileStep() {
       {error && <ErrorBox message={error} />}
 
       <div>
-        <h1 className="text-xl font-bold">1. Pick your anonymous username</h1>
+        <h2 className="font-medium">1. Pick your anonymous username</h2>
         <p className="mt-0.5 text-xs text-muted">
           Never linked to your real name or email. You can&apos;t change it later.
         </p>
 
-        <div className="mb-3 mt-3 grid grid-cols-2 rounded-xl border border-border bg-surface-2 p-1 text-xs">
+        <div className="mb-3 mt-3 grid grid-cols-2 rounded-md border border-border bg-surface-2 p-1 text-xs">
           <button type="button" onClick={() => setOption("suggested")} className={tabClass(option === "suggested")}>
             Quick pick
           </button>
@@ -234,10 +227,10 @@ function ProfileStep() {
                   key={handle}
                   onClick={() => setSelected(handle)}
                   aria-pressed={active}
-                  className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm transition ${
+                  className={`flex w-full items-center justify-between rounded-md border px-3.5 py-2.5 text-sm transition ${
                     active
-                      ? "border-brand bg-brand/10 text-foreground"
-                      : "border-border bg-surface-2 text-zinc-300 hover:border-white/25"
+                      ? "border-brand bg-surface-2"
+                      : "border-border hover:border-border-strong"
                   }`}
                 >
                   <span>{handle}</span>
@@ -270,7 +263,7 @@ function ProfileStep() {
                 maxLength={HANDLE_MAX}
                 autoComplete="off"
                 aria-label="Custom username"
-                className="w-full rounded-xl border border-border bg-surface-2 py-2.5 pl-3.5 pr-10 text-sm text-foreground placeholder:text-muted focus:border-brand focus:outline-none"
+                className="w-full rounded-md border border-border bg-surface-2 py-2.5 pl-3.5 pr-10 text-sm text-foreground placeholder:text-muted focus:border-brand focus:outline-none"
               />
               <div className="absolute right-3 top-1/2 -translate-y-1/2">
                 {status === "checking" && <Loader2 className="size-4 animate-spin text-muted" />}
@@ -290,7 +283,7 @@ function ProfileStep() {
       </div>
 
       <div className="border-t border-border pt-4">
-        <h2 className="text-base font-bold">2. Choose a profile picture</h2>
+        <h2 className="font-medium">2. Choose a profile picture</h2>
         <p className="mb-3 text-xs text-muted">Optional. Pick any preset avatar.</p>
         <div className="grid grid-cols-5 gap-2.5">
           {avatars.map((avatar) => {
@@ -302,8 +295,8 @@ function ProfileStep() {
                 onClick={() => setAvatarId(active ? null : avatar.id)}
                 aria-pressed={active}
                 aria-label={avatar.label}
-                className={`flex flex-col items-center rounded-xl border p-1.5 transition ${
-                  active ? "border-brand bg-brand/10" : "border-border bg-surface-2 hover:border-white/25"
+                className={`flex flex-col items-center rounded-md border p-1.5 transition ${
+                  active ? "border-brand bg-surface-2" : "border-border hover:border-border-strong"
                 }`}
               >
                 <Image
@@ -312,9 +305,9 @@ function ProfileStep() {
                   width={48}
                   height={48}
                   unoptimized
-                  className="size-12 rounded-lg"
+                  className="size-12 rounded-md"
                 />
-                <span className="mt-1 w-full truncate text-center text-[10px] text-zinc-300">
+                <span className="mt-1 w-full truncate text-center text-[10px] text-muted">
                   {avatar.label}
                 </span>
               </button>
@@ -323,7 +316,7 @@ function ProfileStep() {
         </div>
       </div>
 
-      <button type="submit" disabled={!canSubmit} className={primaryButton}>
+      <button type="submit" disabled={!canSubmit} className="btn btn-dark w-full">
         {loading ? "Saving…" : "Save & enter BBHub"}
       </button>
 
