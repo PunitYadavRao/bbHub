@@ -20,7 +20,12 @@ export default async function HandleProfilePage({
       karma: number;
       isOfficial: boolean;
       isMod: boolean;
-      campuses: Array<{ campusName: string; campusSlug: string; method: string; kind: string }>;
+      campuses: Array<{
+        campusName: string;
+        campusSlug: string;
+        method: string;
+        kind: string;
+      }>;
       joinedAt: string;
     };
     posts: PostCardDto[];

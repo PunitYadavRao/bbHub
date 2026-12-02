@@ -46,7 +46,8 @@ export function WebShell({ children }: { children: React.ReactNode }) {
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
             <Image src="/icon-192.png" alt="BBHub" width={30} height={30} className="rounded-md" />
             <span className="font-pixelify text-lg font-bold tracking-tight text-[#0d0d0d]">
-              <b className="text-[#E8262B]">B</b>ack<b className="text-[#E8262B]">B</b>encher
+              <b className="text-[#E8262B]">B</b>ack
+              <b className="text-[#E8262B]">B</b>encher
             </span>
           </Link>
 
@@ -170,17 +171,24 @@ export function WebShell({ children }: { children: React.ReactNode }) {
               university administration.
             </span>
           </div>
-          <div className="flex items-center gap-4">
-            <Link href="/search" className="hover:text-[#0d0d0d]">
-              Directory
-            </Link>
-            <Link href="/in" className="hover:text-[#0d0d0d]">
-              India
-            </Link>
-            <Link href="/grievance" className="hover:text-[#0d0d0d]">
-              Grievance &amp; Privacy
-            </Link>
-          </div>
+          <nav className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {(
+              [
+                ["/search", "Directory"],
+                ["/in", "India"],
+                ["/about", "About"],
+                ["/guidelines", "Guidelines"],
+                ["/privacy", "Privacy"],
+                ["/terms", "Terms"],
+                ["/contact", "Contact"],
+                ["/grievance", "Grievance & Data Rights"],
+              ] as const
+            ).map(([href, label]) => (
+              <Link key={href} href={href} className="hover:text-[#0d0d0d]">
+                {label}
+              </Link>
+            ))}
+          </nav>
         </div>
       </footer>
     </div>

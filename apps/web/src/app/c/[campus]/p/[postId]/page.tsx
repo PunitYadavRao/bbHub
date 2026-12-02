@@ -11,7 +11,10 @@ import { PostCard } from "@/components/post-card";
 import { apiFetch, timeAgo } from "@/lib/api";
 
 export default function PostThreadPage() {
-  const { campus: slug, postId } = useParams<{ campus: string; postId: string }>();
+  const { campus: slug, postId } = useParams<{
+    campus: string;
+    postId: string;
+  }>();
   const { me, openJoinModal } = useAuth();
   const [post, setPost] = useState<PostCardDto | null>(null);
   const [comments, setComments] = useState<CommentDto[]>([]);
@@ -29,7 +32,12 @@ export default function PostThreadPage() {
       const res = await apiFetch<{
         post: PostCardDto;
         comments: CommentDto[];
-        issueUpdates: Array<{ id: string; status: string; note: string; createdAt: string }>;
+        issueUpdates: Array<{
+          id: string;
+          status: string;
+          note: string;
+          createdAt: string;
+        }>;
       }>(`/posts/${encodeURIComponent(postId)}`);
       setPost(res.post);
       setComments(res.comments);

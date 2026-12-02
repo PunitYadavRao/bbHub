@@ -31,7 +31,10 @@ type QnaItem = {
 };
 
 export default function CampusModulePage() {
-  const { campus: slug, module: moduleKey } = useParams<{ campus: string; module: string }>();
+  const { campus: slug, module: moduleKey } = useParams<{
+    campus: string;
+    module: string;
+  }>();
   const { me, openJoinModal } = useAuth();
   const [campus, setCampus] = useState<CampusDetail | null>(null);
   const [messItems, setMessItems] = useState<MessItem[]>([]);
@@ -46,7 +49,12 @@ export default function CampusModulePage() {
   const [askQuestion, setAskQuestion] = useState("");
   const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
   const [benchWars, setBenchWars] = useState<
-    Array<{ campus: CampusSummary; postsCount: number; commentsCount: number; score: number }>
+    Array<{
+      campus: CampusSummary;
+      postsCount: number;
+      commentsCount: number;
+      score: number;
+    }>
   >([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,9 +66,9 @@ export default function CampusModulePage() {
       const m = await apiFetch<{ items: MessItem[] }>(`/modules/${encodeURIComponent(slug)}/mess`);
       setMessItems(m.items);
     } else if (moduleKey === "hostel-league") {
-      const h = await apiFetch<{ standings: Array<{ hostelName: string; totalPoints: number }> }>(
-        `/modules/${encodeURIComponent(slug)}/hostel-league`,
-      );
+      const h = await apiFetch<{
+        standings: Array<{ hostelName: string; totalPoints: number }>;
+      }>(`/modules/${encodeURIComponent(slug)}/hostel-league`);
       setHostels(h.standings);
     } else if (moduleKey === "issues") {
       const is = await apiFetch<{ issues: PostCardDto[] }>(
@@ -92,7 +100,11 @@ export default function CampusModulePage() {
   async function rateMess(itemId: string, rating: number) {
     if (!campus) return;
     if (!me?.authenticated) {
-      openJoinModal({ campusId: campus.id, campusName: campus.name, campusSlug: campus.slug });
+      openJoinModal({
+        campusId: campus.id,
+        campusName: campus.name,
+        campusSlug: campus.slug,
+      });
       return;
     }
     setError(null);
@@ -111,7 +123,11 @@ export default function CampusModulePage() {
     e.preventDefault();
     if (!campus || wordleInput.length !== 5 || wordleSolved) return;
     if (!me?.authenticated) {
-      openJoinModal({ campusId: campus.id, campusName: campus.name, campusSlug: campus.slug });
+      openJoinModal({
+        campusId: campus.id,
+        campusName: campus.name,
+        campusSlug: campus.slug,
+      });
       return;
     }
     setError(null);
@@ -150,7 +166,11 @@ export default function CampusModulePage() {
   async function submitQnaAnswer(questionId: string) {
     if (!campus) return;
     if (!me?.authenticated) {
-      openJoinModal({ campusId: campus.id, campusName: campus.name, campusSlug: campus.slug });
+      openJoinModal({
+        campusId: campus.id,
+        campusName: campus.name,
+        campusSlug: campus.slug,
+      });
       return;
     }
     const body = answerDrafts[questionId]?.trim();
@@ -368,7 +388,10 @@ export default function CampusModulePage() {
                   <input
                     value={answerDrafts[item.id] ?? ""}
                     onChange={(e) =>
-                      setAnswerDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
+                      setAnswerDrafts((prev) => ({
+                        ...prev,
+                        [item.id]: e.target.value,
+                      }))
                     }
                     placeholder="Verified student answer..."
                     className="flex-1 rounded-lg border border-[#e7e7e5] bg-[#f6f6f4] px-3 py-1.5 text-xs focus:border-[#E8262B] focus:outline-none"

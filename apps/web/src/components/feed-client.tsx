@@ -161,7 +161,10 @@ export function FeedClient({
       ) : (
         <div
           ref={listRef}
-          style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}
+          style={{
+            height: `${virtualizer.getTotalSize()}px`,
+            position: "relative",
+          }}
         >
           {virtualizer.getVirtualItems().map((virtualRow) => {
             const post = posts[virtualRow.index]!;

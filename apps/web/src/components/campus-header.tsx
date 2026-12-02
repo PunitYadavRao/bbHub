@@ -6,7 +6,11 @@ import Link from "next/link";
 import { FiCheckCircle, FiLock, FiShare2 } from "react-icons/fi";
 import { useAuth } from "./auth-context";
 
-const MODULE_LINKS: Array<{ key: string; label: string; href: (slug: string) => string }> = [
+const MODULE_LINKS: Array<{
+  key: string;
+  label: string;
+  href: (slug: string) => string;
+}> = [
   { key: "feed", label: "Feed", href: (s) => `/c/${s}` },
   { key: "drop", label: "9 PM Drop", href: (s) => `/c/${s}/drop` },
   {
@@ -16,10 +20,18 @@ const MODULE_LINKS: Array<{ key: string; label: string; href: (slug: string) => 
   },
   { key: "mess", label: "Mess", href: (s) => `/c/${s}/m/mess` },
   { key: "wordle", label: "Wordle", href: (s) => `/c/${s}/m/wordle` },
-  { key: "hostel-league", label: "Hostel League", href: (s) => `/c/${s}/m/hostel-league` },
+  {
+    key: "hostel-league",
+    label: "Hostel League",
+    href: (s) => `/c/${s}/m/hostel-league`,
+  },
   { key: "issues", label: "Issues", href: (s) => `/c/${s}/m/issues` },
   { key: "qna", label: "Q&A", href: (s) => `/c/${s}/m/qna` },
-  { key: "bench-wars", label: "Bench Wars", href: (s) => `/c/${s}/m/bench-wars` },
+  {
+    key: "bench-wars",
+    label: "Bench Wars",
+    href: (s) => `/c/${s}/m/bench-wars`,
+  },
 ];
 
 export function CampusHeader({

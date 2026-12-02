@@ -1,6 +1,10 @@
-import "dotenv/config";
+import { config as loadEnv } from "dotenv";
 import { createHmac } from "node:crypto";
+import { join } from "node:path";
 import { createDb, schema, uuidv7 } from "../dist/index.js";
+
+loadEnv({ path: join(import.meta.dirname, "../../../.env") });
+loadEnv();
 
 const url =
   process.env.DATABASE_URL ?? "postgresql://bbhub_admin:bbhub-admin-local@localhost:5432/bbhub";

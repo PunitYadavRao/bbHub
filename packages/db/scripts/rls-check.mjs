@@ -1,6 +1,10 @@
-import "dotenv/config";
+import { config as loadEnv } from "dotenv";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import postgres from "postgres";
+
+loadEnv({ path: join(import.meta.dirname, "../../../.env") });
+loadEnv();
 
 const url =
   process.env.APP_DATABASE_URL ?? "postgresql://bbhub_app:bbhub-app-local@localhost:5432/bbhub";

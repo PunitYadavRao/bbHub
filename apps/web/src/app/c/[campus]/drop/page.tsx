@@ -82,7 +82,11 @@ export default function CampusDropPage() {
     e.preventDefault();
     if (!campus || !campusDrop) return;
     if (!me?.authenticated) {
-      openJoinModal({ campusId: campus.id, campusName: campus.name, campusSlug: campus.slug });
+      openJoinModal({
+        campusId: campus.id,
+        campusName: campus.name,
+        campusSlug: campus.slug,
+      });
       return;
     }
     setError(null);

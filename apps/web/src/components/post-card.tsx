@@ -69,7 +69,11 @@ export function PostCard({
     try {
       const res = await apiFetch<{ score: number; myVote: number }>("/votes", {
         method: "POST",
-        body: JSON.stringify({ targetType: "post", targetId: post.id, value: targetVal }),
+        body: JSON.stringify({
+          targetType: "post",
+          targetId: post.id,
+          value: targetVal,
+        }),
       });
       setScore(res.score);
       setMyVote(res.myVote);
@@ -90,13 +94,12 @@ export function PostCard({
       return;
     }
     try {
-      const res = await apiFetch<{ pollOptions: NonNullable<PostCardDto["pollOptions"]> }>(
-        `/posts/${post.id}/poll-vote`,
-        {
-          method: "POST",
-          body: JSON.stringify({ optionId }),
-        },
-      );
+      const res = await apiFetch<{
+        pollOptions: NonNullable<PostCardDto["pollOptions"]>;
+      }>(`/posts/${post.id}/poll-vote`, {
+        method: "POST",
+        body: JSON.stringify({ optionId }),
+      });
       setPollOptions(res.pollOptions);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Could not vote in poll.");
@@ -115,7 +118,11 @@ export function PostCard({
     try {
       await apiFetch("/reports", {
         method: "POST",
-        body: JSON.stringify({ targetType: "post", targetId: post.id, reason: "harassment" }),
+        body: JSON.stringify({
+          targetType: "post",
+          targetId: post.id,
+          reason: "harassment",
+        }),
       });
       setReported(true);
     } catch {
@@ -231,7 +238,10 @@ export function PostCard({
                     fetchPriority={isFirst ? "high" : "auto"}
                     style={
                       placeholder
-                        ? { backgroundImage: `url(${placeholder})`, backgroundSize: "cover" }
+                        ? {
+                            backgroundImage: `url(${placeholder})`,
+                            backgroundSize: "cover",
+                          }
                         : undefined
                     }
                     className="max-h-96 w-full rounded-lg border border-[#e7e7e5] object-cover"

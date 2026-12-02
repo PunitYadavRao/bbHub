@@ -55,7 +55,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshMe]);
 
   const openJoinModal = useCallback(
-    (opts: { campusId?: string; campusName?: string; campusSlug?: string } = {}) => {
+    (
+      opts: {
+        campusId?: string;
+        campusName?: string;
+        campusSlug?: string;
+      } = {},
+    ) => {
       setModalCampus(opts);
       setModalOpen(true);
     },
@@ -72,7 +78,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthContext.Provider
-        value={{ me, loading, refreshMe, openJoinModal, closeJoinModal, logout }}
+        value={{
+          me,
+          loading,
+          refreshMe,
+          openJoinModal,
+          closeJoinModal,
+          logout,
+        }}
       >
         {children}
         {modalOpen && (

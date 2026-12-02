@@ -18,7 +18,11 @@ import {
 import { apiFetch, getApiBaseUrl } from "@/lib/api";
 
 type Props = {
-  initialCampus?: { campusId?: string; campusName?: string; campusSlug?: string };
+  initialCampus?: {
+    campusId?: string;
+    campusName?: string;
+    campusSlug?: string;
+  };
   onClose: () => void;
   onVerified: () => Promise<void>;
   embedded?: boolean;
@@ -173,7 +177,10 @@ export function JoinModal({ initialCampus, onClose, onVerified, embedded = false
       if (fallbackTab === "domain") {
         const res = await apiFetch<{ requestId: string }>("/auth/verification/domain", {
           method: "POST",
-          body: JSON.stringify({ campusId: targetCampusId, domain: proposedDomain.trim() }),
+          body: JSON.stringify({
+            campusId: targetCampusId,
+            domain: proposedDomain.trim(),
+          }),
         });
         setInfo(
           `Domain proposal submitted (${res.requestId.slice(0, 8)}). Auto-activates after admin review or 3 OTP verifications.`,

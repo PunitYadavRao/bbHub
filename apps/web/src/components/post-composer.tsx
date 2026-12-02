@@ -163,7 +163,13 @@ export function PostComposer({
 
         setPhotos((prev) => [
           ...prev,
-          { uploadId: slot.uploadId, previewUrl, progress: 0, uploading: true, controller },
+          {
+            uploadId: slot.uploadId,
+            previewUrl,
+            progress: 0,
+            uploading: true,
+            controller,
+          },
         ]);
 
         await uploadBlobWithRetry({

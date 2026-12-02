@@ -47,3 +47,118 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+
+/* Legal / policy documents */
+.legal-prose {
+  color: #3a3a3a;
+  line-height: 1.8;
+  font-size: 14px;
+}
+.legal-prose .lead {
+  font-size: 15px;
+  color: var(--foreground);
+  border-left: 3px solid var(--brand);
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border-radius: 0 12px 12px 0;
+  margin-bottom: 2rem;
+}
+.legal-prose p {
+  margin-bottom: 1rem;
+}
+.legal-prose ul {
+  list-style: none;
+  padding: 0;
+  margin-bottom: 1rem;
+}
+.legal-prose li {
+  position: relative;
+  padding-left: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+.legal-prose li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.7em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.legal-prose strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.legal-prose a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.legal-section {
+  scroll-margin-top: 6rem;
+  padding-top: 2.25rem;
+  border-top: 1px solid var(--border);
+}
+.legal-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.85rem;
+  color: var(--foreground);
+}
+.legal-section h2::before {
+  content: "";
+  width: 3px;
+  height: 1em;
+  border-radius: 2px;
+  background: var(--brand);
+}
+.legal-table {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  margin: 1rem 0 1.25rem;
+  background: var(--surface);
+}
+.legal-row {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.legal-row:last-child {
+  border-bottom: 0;
+}
+.legal-row > span:first-child {
+  padding: 0.7rem 1rem;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--foreground);
+  border-right: 1px solid var(--border);
+}
+.legal-row > span:last-child {
+  padding: 0.7rem 1rem;
+}
+.legal-callout {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--brand);
+  border-radius: 0 12px 12px 0;
+  padding: 1rem 1.25rem;
+  font-size: 13.5px;
+  line-height: 1.9;
+  margin: 1rem 0;
+}
+@media (max-width: 560px) {
+  .legal-row {
+    grid-template-columns: 1fr;
+  }
+  .legal-row > span:first-child {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
