@@ -40,14 +40,14 @@ export function WebShell({ children }: { children: React.ReactNode }) {
 
   const primaryCampus = me?.user?.memberships[0];
 
-  // The about page brings its own full-width header and footer.
-  if (pathname === "/about") return <>{children}</>;
+  // The landing page brings its own full-width header and footer.
+  if (pathname === "/") return <>{children}</>;
 
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 border-b border-[#e7e7e5] bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5">
+          <Link href="/home" className="flex shrink-0 items-center gap-2.5">
             <Image src="/icon-192.png" alt="BBHub" width={30} height={30} className="rounded-md" />
             <span className="font-pixelify text-lg font-bold tracking-tight text-[#0d0d0d]">
               <b className="text-[#E8262B]">B</b>ack

@@ -1,21 +1,10 @@
 "use client";
 
-import type { CampusSummary } from "@bbhub/contracts";
 import { compressImageInWorker, uploadBlobWithRetry } from "@bbhub/media";
 import { Button } from "@bbhub/ui";
 import { useEffect, useState } from "react";
 import { FcGoogle } from "react-icons/fc";
-import {
-  FiArrowRight,
-  FiCheckCircle,
-  FiCreditCard,
-  FiGlobe,
-  FiMail,
-  FiRefreshCw,
-  FiShield,
-  FiUsers,
-  FiX,
-} from "react-icons/fi";
+import { FiArrowRight, FiCreditCard, FiGlobe, FiShield, FiUsers, FiX } from "react-icons/fi";
 import { apiFetch, getApiBaseUrl } from "@/lib/api";
 
 /** Why the Google round trip sent the visitor back to /join (`?error=` from the API). */
@@ -25,7 +14,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
   google_token_failed: "Google couldn't confirm your sign-in. Please try again.",
   college_email_required: "Use your college Google account, not a personal Gmail.",
   unknown_domain:
-    "We don't recognise that college's Google domain yet. Use the email code below, or propose your domain.",
+    "We don't recognise that college's Google domain yet. Propose your domain below, or verify another way.",
 };
 
 type Props = {
@@ -39,21 +28,12 @@ type Props = {
   embedded?: boolean;
 };
 
-export function JoinModal({ initialCampus, onClose, onVerified, embedded = false }: Props) {
-  const [step, setStep] = useState<"email" | "otp" | "handle" | "fallback">("email");
+export function JoinModal({ initialCampus, onClose, embedded = false }: Props) {
+  const [step, setStep] = useState<"google" | "fallback">("google");
   const [fallbackTab, setFallbackTab] = useState<"domain" | "id_card" | "vouch">("domain");
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [devCodeHint, setDevCodeHint] = useState<string | null>(null);
-  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
   const [googleOpening, setGoogleOpening] = useState(false);
-  const [domainHint, setDomainHint] = useState<{
-    matched: boolean;
-    blocked: boolean;
-    reason?: string;
-    campus: CampusSummary | null;
-  } | null>(null);
-  const [resolvedCampus, setResolvedCampus] = useState<{
+  const [resolvedCampus] = useState<{
     campusId?: string;
     campusName?: string;
   }>({
@@ -61,8 +41,6 @@ export function JoinModal({ initialCampus, onClose, onVerified, embedded = false
     campusName: initialCampus?.campusName,
   });
 
-  const [suggestedHandles, setSuggestedHandles] = useState<string[]>([]);
-  const [handle, setHandle] = useState("");
   const [proposedDomain, setProposedDomain] = useState("");
   const [fallbackNote, setFallbackNote] = useState("");
   const [idCardFile, setIdCardFile] = useState<File | null>(null);
@@ -78,116 +56,15 @@ export function JoinModal({ initialCampus, onClose, onVerified, embedded = false
   useEffect(() => {
     apiFetch<{ enabled: boolean }>("/auth/google/status")
       .then((res) => setGoogleEnabled(res.enabled))
+      // Keep the button if the check itself fails: the start link reports its own errors.
       .catch(() => {});
   }, []);
-
-  useEffect(() => {
-    const atIdx = email.indexOf("@");
-    if (atIdx < 1) {
-      setDomainHint(null);
-      return;
-    }
-    const domain = email.slice(atIdx + 1).trim();
-    if (!domain.includes(".")) {
-      setDomainHint(null);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await apiFetch<{
-          matched: boolean;
-          blocked: boolean;
-          reason?: string;
-          campus: CampusSummary | null;
-        }>(`/campuses/domain-check?domain=${encodeURIComponent(domain)}`);
-        setDomainHint(res);
-      } catch {
-        setDomainHint(null);
-      }
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [email]);
-
-  async function handleSendOtp(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await apiFetch<{
-        ok: boolean;
-        campusId: string;
-        campusName: string;
-        devCode?: string;
-      }>("/auth/otp/send", {
-        method: "POST",
-        body: JSON.stringify({
-          email,
-          campusId: initialCampus?.campusId,
-        }),
-      });
-      setResolvedCampus({ campusId: res.campusId, campusName: res.campusName });
-      setDevCodeHint(res.devCode ?? null);
-      setStep("otp");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send code.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleVerifyOtp(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await apiFetch<{
-        ok: boolean;
-        needsHandle: boolean;
-        suggestedHandles: string[];
-      }>("/auth/otp/verify", {
-        method: "POST",
-        body: JSON.stringify({
-          email,
-          code,
-          campusId: resolvedCampus.campusId,
-        }),
-      });
-      if (res.needsHandle) {
-        setSuggestedHandles(res.suggestedHandles);
-        setHandle(res.suggestedHandles[0] ?? "");
-        setStep("handle");
-      } else {
-        await onVerified();
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Verification failed.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleSaveHandle(chosen: string | null) {
-    setError(null);
-    setLoading(true);
-    try {
-      await apiFetch("/auth/handle", {
-        method: "POST",
-        body: JSON.stringify({ handle: chosen }),
-      });
-      await onVerified();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save handle.");
-    } finally {
-      setLoading(false);
-    }
-  }
 
   async function submitFallback(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setInfo(null);
-    const targetCampusId =
-      resolvedCampus.campusId ?? domainHint?.campus?.id ?? "01937f54-1000-7000-8000-000000000001";
+    const targetCampusId = resolvedCampus.campusId ?? "01937f54-1000-7000-8000-000000000001";
 
     setLoading(true);
     try {
@@ -280,100 +157,43 @@ export function JoinModal({ initialCampus, onClose, onVerified, embedded = false
         </div>
       )}
 
-      {step === "email" && (
-        <form onSubmit={handleSendOtp} className="mt-5 space-y-4">
-          {googleEnabled && (
-            <>
-              <a
-                href={`${getApiBaseUrl()}/auth/google/start`}
-                onClick={() => setGoogleOpening(true)}
-                aria-busy={googleOpening}
-                className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl bg-[#0d0d0d] p-1.5 pr-4 text-white transition-transform duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8262B] active:scale-[0.98]"
-              >
-                {/* Pixel dot texture, like the landing's red page. */}
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-[radial-gradient(circle,rgb(255_255_255/0.16)_0_1px,transparent_1.4px)] bg-size-[8px_8px]"
-                />
-                {/* Brand red wipes in from the left on hover. */}
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-0 origin-left scale-x-0 bg-[#E8262B] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
-                />
-                <span className="relative grid size-10 shrink-0 place-items-center rounded-lg bg-white">
-                  <FcGoogle className="size-5" />
-                </span>
-                <span className="relative min-w-0 flex-1 text-left">
-                  <span className="block text-sm font-semibold">
-                    {googleOpening ? "Opening Google..." : "Continue with Google"}
-                  </span>
-                  <span className="font-mono-label block text-[10px] text-white/55 transition-colors group-hover:text-white/85">
-                    College Workspace account
-                  </span>
-                </span>
-                <FiArrowRight className="relative size-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
-              </a>
-
-              <div className="flex items-center gap-3 text-[11px] text-[#6f6f6f]">
-                <span className="h-px flex-1 bg-[#e7e7e5]" />
-                or use your college email
-                <span className="h-px flex-1 bg-[#e7e7e5]" />
-              </div>
-            </>
-          )}
-
-          <div>
-            <label htmlFor="join-email" className="block text-xs font-medium text-[#0d0d0d]">
-              College email address
-            </label>
-            <div className="relative mt-1.5">
-              <FiMail className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#6f6f6f]" />
-              <input
-                id="join-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@iitd.ac.in or you@rishihood.edu.in"
-                className="w-full rounded-lg border border-[#d6d6d3] bg-[#f6f6f4] py-2.5 pr-3 pl-9 text-sm text-[#0d0d0d] placeholder:text-[#6f6f6f] focus:border-[#E8262B] focus:bg-white focus:outline-none"
+      {step === "google" && (
+        <div className="mt-5 space-y-4">
+          {googleEnabled === false ? (
+            <p className="rounded-lg bg-[#f6f6f4] p-3 text-xs text-[#6f6f6f]">
+              Google sign-in is unavailable right now. Please try again in a few minutes.
+            </p>
+          ) : (
+            <a
+              href={`${getApiBaseUrl()}/auth/google/start`}
+              onClick={() => setGoogleOpening(true)}
+              aria-busy={googleOpening}
+              className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl bg-[#0d0d0d] p-1.5 pr-4 text-white transition-transform duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8262B] active:scale-[0.98]"
+            >
+              {/* Pixel dot texture, like the landing's red page. */}
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 bg-[radial-gradient(circle,rgb(255_255_255/0.16)_0_1px,transparent_1.4px)] bg-size-[8px_8px]"
               />
-            </div>
-
-            {domainHint && (
-              <div className="mt-2 text-xs">
-                {domainHint.blocked ? (
-                  <p className="text-red-600">{domainHint.reason}</p>
-                ) : domainHint.matched && domainHint.campus ? (
-                  <p className="inline-flex items-center gap-1.5 text-emerald-700">
-                    <FiCheckCircle className="size-3.5" />
-                    Recognized {domainHint.campus.shortName ?? domainHint.campus.name} email
-                  </p>
-                ) : (
-                  <p className="text-[#6f6f6f]">
-                    We don&apos;t know this domain yet.{" "}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProposedDomain(email.split("@")[1] ?? "");
-                        setStep("fallback");
-                      }}
-                      className="font-medium text-[#E8262B] underline"
-                    >
-                      Propose domain / ID card / Vouch
-                    </button>
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-
-          <Button
-            type="submit"
-            disabled={loading || Boolean(domainHint?.blocked)}
-            className="w-full"
-          >
-            {loading ? "Sending 6-digit code..." : "Send 6-digit verification code"}
-          </Button>
+              {/* Brand red wipes in from the left on hover. */}
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 origin-left scale-x-0 bg-[#E8262B] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
+              />
+              <span className="relative grid size-10 shrink-0 place-items-center rounded-lg bg-white">
+                <FcGoogle className="size-5" />
+              </span>
+              <span className="relative min-w-0 flex-1 text-left">
+                <span className="block text-sm font-semibold">
+                  {googleOpening ? "Opening Google..." : "Continue with Google"}
+                </span>
+                <span className="font-mono-label block text-[10px] text-white/55 transition-colors group-hover:text-white/85">
+                  College Workspace account
+                </span>
+              </span>
+              <FiArrowRight className="relative size-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
+            </a>
+          )}
 
           <div className="text-center">
             <button
@@ -392,114 +212,6 @@ export function JoinModal({ initialCampus, onClose, onVerified, embedded = false
               Public posts show a thread alias like &ldquo;Blue Lantern 7&rdquo;.
             </span>
           </p>
-        </form>
-      )}
-
-      {step === "otp" && (
-        <form onSubmit={handleVerifyOtp} className="mt-5 space-y-4">
-          <p className="text-xs text-[#6f6f6f]">
-            Enter the 6-digit code sent to <strong className="text-[#0d0d0d]">{email}</strong>.
-            (Locally check Mailpit at{" "}
-            <a href="http://localhost:8025" target="_blank" rel="noreferrer" className="underline">
-              localhost:8025
-            </a>
-            )
-          </p>
-
-          {devCodeHint && (
-            <p className="rounded-md bg-amber-50 px-3 py-2 font-mono text-xs text-amber-800">
-              Dev code: <strong>{devCodeHint}</strong>
-            </p>
-          )}
-
-          <input
-            type="text"
-            inputMode="numeric"
-            maxLength={6}
-            required
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            placeholder="000000"
-            className="w-full rounded-lg border border-[#d6d6d3] bg-[#f6f6f4] py-3 text-center font-mono text-2xl tracking-[0.4em] text-[#0d0d0d] focus:border-[#E8262B] focus:bg-white focus:outline-none"
-          />
-
-          <Button type="submit" disabled={loading || code.length !== 6} className="w-full">
-            {loading ? "Verifying..." : "Verify & continue"}
-          </Button>
-
-          <button
-            type="button"
-            onClick={() => setStep("email")}
-            className="w-full text-center text-xs text-[#6f6f6f] hover:text-[#0d0d0d]"
-          >
-            Use a different email
-          </button>
-        </form>
-      )}
-
-      {step === "handle" && (
-        <div className="mt-5 space-y-4">
-          <p className="text-xs text-[#6f6f6f]">
-            Pick an optional public handle (3–20 chars, letters/numbers/_) or skip to post strictly
-            under per-thread aliases.
-          </p>
-
-          <div className="flex flex-wrap gap-1.5">
-            {suggestedHandles.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setHandle(s)}
-                className={`rounded-md border px-2.5 py-1 font-mono text-xs ${
-                  handle === s
-                    ? "border-[#E8262B] bg-red-50 text-[#E8262B]"
-                    : "border-[#e7e7e5] text-[#6f6f6f] hover:border-[#0d0d0d]"
-                }`}
-              >
-                @{s}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={async () => {
-                const res = await apiFetch<{ handles: string[] }>("/auth/handle/suggest");
-                setSuggestedHandles(res.handles);
-                if (res.handles[0]) setHandle(res.handles[0]);
-              }}
-              className="inline-flex items-center gap-1 rounded-md border border-[#e7e7e5] px-2 py-1 text-xs text-[#6f6f6f] hover:text-[#0d0d0d]"
-            >
-              <FiRefreshCw className="size-3" /> Reroll
-            </button>
-          </div>
-
-          <input
-            type="text"
-            value={handle}
-            onChange={(e) => setHandle(e.target.value)}
-            maxLength={20}
-            placeholder="blue_lantern_7"
-            className="w-full rounded-lg border border-[#d6d6d3] bg-[#f6f6f4] px-3 py-2.5 font-mono text-sm focus:border-[#E8262B] focus:bg-white focus:outline-none"
-          />
-
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={loading}
-              onClick={() => handleSaveHandle(null)}
-              className="flex-1"
-            >
-              Skip (alias only)
-            </Button>
-            <Button
-              type="button"
-              disabled={loading || handle.trim().length < 3}
-              onClick={() => handleSaveHandle(handle.trim())}
-              className="flex-1"
-            >
-              Save @{handle.trim() || "handle"}
-            </Button>
-          </div>
         </div>
       )}
 
@@ -578,7 +290,7 @@ export function JoinModal({ initialCampus, onClose, onVerified, embedded = false
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setStep("email")}
+              onClick={() => setStep("google")}
               className="flex-1"
             >
               Back

@@ -23,7 +23,8 @@ export default async function sitemap(props: {
   const entries: MetadataRoute.Sitemap =
     resolvedId === 0
       ? [
-          { url: `${baseUrl}/`, changeFrequency: "hourly", priority: 1.0 },
+          { url: `${baseUrl}/`, changeFrequency: "weekly", priority: 1.0 },
+          { url: `${baseUrl}/home`, changeFrequency: "hourly", priority: 0.9 },
           { url: `${baseUrl}/search`, changeFrequency: "daily", priority: 0.8 },
           { url: `${baseUrl}/in`, changeFrequency: "hourly", priority: 0.9 },
           ...["about", "guidelines", "privacy", "terms", "contact"].map((p) => ({

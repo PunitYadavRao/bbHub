@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { BrandLockup } from "./brand-lockup";
 
-/** The full-width page with a sticky top bar that the about page sits on. */
+/** The full-width page with a sticky top bar that the landing page sits on. */
 export function SiteShell({
   nav,
   action,
@@ -12,7 +12,7 @@ export function SiteShell({
   children: ReactNode;
 }) {
   return (
-    <div className="about">
+    <div className="landing">
       <div className="shell">
         <header className="top">
           <BrandLockup />

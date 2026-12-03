@@ -1,136 +1,221 @@
-import type { CampusSummary, PostCardDto } from "@bbhub/contracts";
-import { CampusMonogram } from "@bbhub/ui";
+import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { FiArrowRight, FiAward, FiGlobe, FiLock, FiUnlock } from "react-icons/fi";
-import { FeedClient } from "@/components/feed-client";
-import { PinnedCampusBanner } from "@/components/pinned-campus-banner";
-import { apiFetch } from "@/lib/api";
+import { NavAuthButton } from "@/components/landing/auth-button";
+import { CREED, DROP_LINES, FEATURES, PEEK, VAULT_LINES } from "@/components/landing/content";
+import { DropCountdown } from "@/components/landing/countdown";
+import { DotField } from "@/components/landing/dot-field";
+import { DropField } from "@/components/landing/drop-field";
+import { LineIcon, type LineIconName } from "@/components/landing/line-icons";
+import { SiteShell } from "@/components/landing/site-shell";
+import "./landing.css";
 
-export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "BBHub | We’ve got your back, you’ve got the bench",
+  description: "BBHub: we’ve got your back, you’ve got the bench.",
+};
 
-export default async function HomePage() {
-  let feedData: { posts: PostCardDto[]; nextCursor: string | null } = {
-    posts: [],
-    nextCursor: null,
-  };
-  let campuses: CampusSummary[] = [];
+const NAV = [
+  ["Inside", "#inside"],
+  ["9 PM drop", "#drop"],
+  ["Privacy", "#vault"],
+  ["Grievance", "/grievance"],
+] as const;
 
-  try {
-    const [feedRes, campRes] = await Promise.all([
-      apiFetch<{ posts: PostCardDto[]; nextCursor: string | null }>("/feed?scope=global&sort=hot", {
-        nextRevalidate: 15,
-      }),
-      apiFetch<{ campuses: CampusSummary[] }>("/campuses/search?limit=8", {
-        nextRevalidate: 60,
-      }),
-    ]);
-    feedData = feedRes;
-    campuses = campRes.campuses;
-  } catch {
-    // Graceful fallback when API is booting
-  }
-
+function Row({
+  id,
+  no,
+  tags,
+  title,
+  art,
+  lines,
+  children,
+}: {
+  id: string;
+  no: string;
+  tags: string;
+  title: string;
+  art: LineIconName;
+  lines: string[];
+  children?: React.ReactNode;
+}) {
   return (
-    <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-2xl border border-[#e7e7e5] bg-white p-6 sm:p-8">
-        <div className="max-w-2xl space-y-3">
-          <p className="font-mono-label inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-[11px] font-medium text-[#E8262B]">
-            <FiGlobe className="size-3.5" /> Read free · Verify once · Anonymous by default
-          </p>
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#0d0d0d] sm:text-4xl">
-            Every campus&apos;s <span className="text-[#E8262B]">back bench.</span>
-          </h1>
-          <p className="text-sm leading-relaxed text-[#555]">
-            Browse global campus feeds, 9 PM Drops, mess ratings, and applicant Q&amp;A with zero
-            login. Verify your college email only when you want to post, vote, or comment.
-          </p>
-          <div className="flex flex-wrap gap-2.5 pt-2">
-            <Link
-              href="/search"
-              className="inline-flex items-center gap-2 rounded-lg bg-[#E8262B] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#cf1f24]"
-            >
-              Find your campus <FiArrowRight className="size-4" />
-            </Link>
-            <Link
-              href="/c/rishihood-university"
-              className="inline-flex items-center gap-2 rounded-lg border border-[#d6d6d3] bg-white px-4 py-2.5 text-sm font-medium text-[#0d0d0d] hover:border-[#0d0d0d]"
-            >
-              Explore Rishihood
-            </Link>
-          </div>
-        </div>
-      </section>
+    <article id={id} className="feat reveal">
+      <div className="panel dots">
+        <LineIcon name={art} />
+        {children}
+      </div>
+      <div>
+        <p className="mono fhead">
+          <span>{no}</span>
+          {tags}
+        </p>
+        <h3>{title}</h3>
+        <ol className="facts">
+          {lines.map((line, index) => (
+            <li key={line}>
+              <span className="mono">0{index + 1}</span>
+              {line}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </article>
+  );
+}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <section className="space-y-4">
-          <PinnedCampusBanner />
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold tracking-tight text-[#0d0d0d]">Global Bench</h2>
-            <Link href="/in" className="text-xs font-medium text-[#E8262B] hover:underline">
-              Browse India campuses →
+export default function LandingPage() {
+  return (
+    <SiteShell
+      nav={
+        <nav aria-label="Main">
+          {NAV.map(([label, href]) => (
+            <Link key={href} href={href}>
+              {label}
             </Link>
+          ))}
+        </nav>
+      }
+      action={<NavAuthButton />}
+    >
+      <main>
+        <section className="hero">
+          {/* unoptimized: resizing or recompressing would smear the dither pattern. */}
+          <Image
+            src="/temple.png"
+            alt=""
+            width={1472}
+            height={824}
+            unoptimized
+            priority
+            className="temple"
+          />
+          <div className="peek">
+            <DotField />
           </div>
-          <FeedClient
-            initialPosts={feedData.posts}
-            initialCursor={feedData.nextCursor}
-            scope="global"
+          <div className="stage">
+            <div className="hero-copy">
+              <p className="mono eyebrow">Anonymous campus / Rishihood only</p>
+              <h1>
+                <span>Say anything.</span> <span className="grey">Stay anonymous.</span>
+              </h1>
+              <p className="lede">
+                Your campus back row, now online. Spill the tea, roast the mess food, steal the 9 PM
+                crown. No name, no roll number, just your secret alias.
+              </p>
+              <div className="btns">
+                <Link href="/join" className="btn btn-dark">
+                  Take your seat
+                </Link>
+                <a href="#inside" className="btn btn-line">
+                  Peek inside
+                </a>
+              </div>
+              <p className="note">
+                Log in with your @rishihood.edu.in or @nst.rishihood.edu.in Google account
+              </p>
+            </div>
+            <ul className="posts" aria-label="Sneak peek: example posts">
+              {PEEK.map((post) => (
+                <li key={post.alias}>
+                  <LineIcon name="mask" />
+                  <p>
+                    <b>{post.alias}</b>
+                    {post.text}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <span className="mono tag">Sneak peek, example posts</span>
+          </div>
+        </section>
+
+        <div className="built">
+          <p>Inside the bench</p>
+          {FEATURES.map((feature) => (
+            <span key={feature.id}>{feature.title}</span>
+          ))}
+        </div>
+
+        <section className="band" aria-label="What BBHub is">
+          <DropField />
+          <div className="band-copy">
+            <ul className="creed">
+              {CREED.map(({ line, means }) => (
+                <li key={line}>
+                  <strong>{line}</strong>
+                  <span>{means}</span>
+                </li>
+              ))}
+            </ul>
+            <a href="#drop" className="btn btn-ghost">
+              How the drop works
+            </a>
+          </div>
+          <div className="band-art" aria-hidden="true" />
+        </section>
+
+        <section id="inside" className="section">
+          <div className="heading reveal">
+            <h2>Inside the Bench</h2>
+            <p>The campus stuff you check every day, without your name on it.</p>
+          </div>
+          <div className="grid">
+            {FEATURES.map((feature, index) => (
+              <article key={feature.id} className="card reveal">
+                <div className="thumb dots">
+                  <span className="mono badge">{feature.tags[0]}</span>
+                  <LineIcon name={feature.art} />
+                  <span className="num">0{index + 1}</span>
+                </div>
+                <div className="body">
+                  <h3>{feature.title}</h3>
+                  <p>{feature.blurb}</p>
+                  <ul className="meta mono">
+                    {feature.tags.slice(1).map((tag) => (
+                      <li key={tag}>{tag}</li>
+                    ))}
+                  </ul>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="section">
+          <Row
+            id="drop"
+            no="01"
+            tags="Nightly / 9 PM IST"
+            title="The 9 PM drop"
+            art="crown"
+            lines={DROP_LINES}
+          >
+            <DropCountdown />
+          </Row>
+          <Row
+            id="vault"
+            no="02"
+            tags="Privacy"
+            title="Your name stays in the vault"
+            art="lock"
+            lines={VAULT_LINES}
           />
         </section>
 
-        <aside className="space-y-4">
-          <div className="rounded-xl border border-[#e7e7e5] bg-white p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#0d0d0d]">Campuses</h3>
-              <Link href="/search" className="text-xs text-[#E8262B] hover:underline">
-                See all
-              </Link>
-            </div>
-            <div className="mt-3 space-y-2.5">
-              {campuses.map((c) => (
-                <Link
-                  key={c.id}
-                  href={`/c/${c.slug}`}
-                  className="flex items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-[#f6f6f4]"
-                >
-                  <CampusMonogram campusId={c.id} name={c.name} shortName={c.shortName} size={32} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-[#0d0d0d]">
-                      {c.shortName ?? c.name}
-                    </p>
-                    <p className="truncate text-[11px] text-[#6f6f6f]">
-                      {[c.city, c.countryCode].filter(Boolean).join(", ")}
-                    </p>
-                  </div>
-                  {c.status === "live" ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
-                      <FiUnlock className="size-3" /> Live
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-[#f6f6f4] px-2 py-0.5 font-mono text-[10px] text-[#6f6f6f]">
-                      <FiLock className="size-3" /> {c.memberCount}/{c.unlockThreshold}
-                    </span>
-                  )}
-                </Link>
-              ))}
-            </div>
-          </div>
+        <p className="law">
+          <b>Student-run.</b> Not affiliated with any university administration.
+        </p>
+      </main>
 
-          <div className="rounded-xl border border-[#e7e7e5] bg-white p-4">
-            <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0d0d0d]">
-              <FiAward className="size-4 text-[#E8262B]" /> Bench Wars
-            </h3>
-            <p className="mt-1 text-xs leading-relaxed text-[#6f6f6f]">
-              Campuses compete weekly on active bench posts and funniest 9 PM Drop answers.
-            </p>
-            <Link
-              href="/c/rishihood-university/m/bench-wars"
-              className="mt-3 inline-block text-xs font-medium text-[#E8262B] hover:underline"
-            >
-              View live campus rankings →
-            </Link>
-          </div>
-        </aside>
-      </div>
-    </div>
+      <footer>
+        <p>We’ve got your back , you’ve got the bench.</p>
+        <div>
+          <Link href="/join">Log in</Link>
+          <Link href="/home">Feed</Link>
+          <Link href="/grievance">Grievance</Link>
+        </div>
+      </footer>
+    </SiteShell>
   );
 }
