@@ -1,221 +1,90 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
-import { NavAuthButton } from "@/components/about/auth-button";
-import { CREED, DROP_LINES, FEATURES, PEEK, VAULT_LINES } from "@/components/about/content";
-import { DropCountdown } from "@/components/about/countdown";
-import { DotField } from "@/components/about/dot-field";
-import { DropField } from "@/components/about/drop-field";
-import { LineIcon, type LineIconName } from "@/components/about/line-icons";
-import { SiteShell } from "@/components/about/site-shell";
-import "./about.css";
+import { FiEyeOff, FiGlobe, FiLock, FiUnlock } from "react-icons/fi";
 
 export const metadata: Metadata = {
-  title: "About BBHub | We’ve got your back, you’ve got the bench",
-  description: "BBHub: we’ve got your back, you’ve got the bench.",
+  title: "About BBHub | Every campus's back bench",
+  description:
+    "BBHub gives all 32,000+ campuses a page. Read free, verify with your college email to post, and stay anonymous by default.",
+  alternates: { canonical: "/about" },
 };
 
-const NAV = [
-  ["Inside", "#inside"],
-  ["9 PM drop", "#drop"],
-  ["Privacy", "#vault"],
-  ["Grievance", "/grievance"],
-] as const;
-
-function Row({
-  id,
-  no,
-  tags,
-  title,
-  art,
-  lines,
-  children,
-}: {
-  id: string;
-  no: string;
-  tags: string;
-  title: string;
-  art: LineIconName;
-  lines: string[];
-  children?: React.ReactNode;
-}) {
-  return (
-    <article id={id} className="feat reveal">
-      <div className="panel dots">
-        <LineIcon name={art} />
-        {children}
-      </div>
-      <div>
-        <p className="mono fhead">
-          <span>{no}</span>
-          {tags}
-        </p>
-        <h3>{title}</h3>
-        <ol className="facts">
-          {lines.map((line, index) => (
-            <li key={line}>
-              <span className="mono">0{index + 1}</span>
-              {line}
-            </li>
-          ))}
-        </ol>
-      </div>
-    </article>
-  );
-}
+const pillars = [
+  {
+    icon: FiGlobe,
+    title: "Read is free",
+    body: "Every feed, campus page and leaderboard is public. No login to look around.",
+  },
+  {
+    icon: FiLock,
+    title: "Write is verified",
+    body: "A 6-digit code to your college email proves you belong. Only then can you post, vote or comment.",
+  },
+  {
+    icon: FiEyeOff,
+    title: "Anonymous by default",
+    body: "A fresh alias in every thread. We never store your raw email, only a one-way digest.",
+  },
+  {
+    icon: FiUnlock,
+    title: "Campuses unlock with people",
+    body: "Every campus exists from day one and goes live when enough verified students join.",
+  },
+];
 
 export default function AboutPage() {
   return (
-    <SiteShell
-      nav={
-        <nav aria-label="Main">
-          {NAV.map(([label, href]) => (
-            <Link key={href} href={href}>
-              {label}
+    <div className="-mx-4 -my-6 sm:-mx-6">
+      <section className="bg-[#0d0d0d] px-4 py-16 sm:px-6">
+        <div className="mx-auto max-w-6xl">
+          <p className="font-mono-label text-[11px] text-[#E8262B]">About</p>
+          <h1 className="mt-4 max-w-2xl text-4xl font-semibold tracking-tight text-white md:text-5xl">
+            Every campus gets a back bench.
+          </h1>
+          <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#a3a3a3]">
+            BBHub is a student-run network of 32,000+ campus pages where the real conversation
+            happens: the 9 PM Drop, Top 10 Today, mess ratings, Bench Wars, and honest Q&amp;A for
+            applicants.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link
+              href="/search"
+              className="rounded-lg bg-[#E8262B] px-4 py-2 text-sm font-medium text-white hover:bg-[#cf1f24]"
+            >
+              Find your campus
             </Link>
-          ))}
-        </nav>
-      }
-      action={<NavAuthButton />}
-    >
-      <main>
-        <section className="hero">
-          {/* unoptimized: resizing or recompressing would smear the dither pattern. */}
-          <Image
-            src="/temple.png"
-            alt=""
-            width={1472}
-            height={824}
-            unoptimized
-            priority
-            className="temple"
-          />
-          <div className="peek">
-            <DotField />
+            <Link
+              href="/guidelines"
+              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-white hover:bg-white/10"
+            >
+              Community guidelines
+            </Link>
           </div>
-          <div className="stage">
-            <div className="hero-copy">
-              <p className="mono eyebrow">Anonymous campus / Rishihood only</p>
-              <h1>
-                <span>Say anything.</span> <span className="grey">Stay anonymous.</span>
-              </h1>
-              <p className="lede">
-                Your campus back row, now online. Spill the tea, roast the mess food, steal the 9 PM
-                crown. No name, no roll number, just your secret alias.
-              </p>
-              <div className="btns">
-                <Link href="/join" className="btn btn-dark">
-                  Take your seat
-                </Link>
-                <a href="#inside" className="btn btn-line">
-                  Peek inside
-                </a>
-              </div>
-              <p className="note">
-                Log in with your @rishihood.edu.in or @nst.rishihood.edu.in Google account
-              </p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {pillars.map(({ icon: Icon, title, body }) => (
+            <div key={title} className="rounded-2xl border border-[#e7e7e5] bg-white p-6">
+              <Icon className="size-5 text-[#E8262B]" />
+              <h2 className="mt-3 text-lg font-semibold text-[#0d0d0d]">{title}</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#555]">{body}</p>
             </div>
-            <ul className="posts" aria-label="Sneak peek: example posts">
-              {PEEK.map((post) => (
-                <li key={post.alias}>
-                  <LineIcon name="mask" />
-                  <p>
-                    <b>{post.alias}</b>
-                    {post.text}
-                  </p>
-                </li>
-              ))}
-            </ul>
-            <span className="mono tag">Sneak peek, example posts</span>
-          </div>
-        </section>
-
-        <div className="built">
-          <p>Inside the bench</p>
-          {FEATURES.map((feature) => (
-            <span key={feature.id}>{feature.title}</span>
           ))}
         </div>
-
-        <section className="band" aria-label="What BBHub is">
-          <DropField />
-          <div className="band-copy">
-            <ul className="creed">
-              {CREED.map(({ line, means }) => (
-                <li key={line}>
-                  <strong>{line}</strong>
-                  <span>{means}</span>
-                </li>
-              ))}
-            </ul>
-            <a href="#drop" className="btn btn-ghost">
-              How the drop works
-            </a>
-          </div>
-          <div className="band-art" aria-hidden="true" />
-        </section>
-
-        <section id="inside" className="section">
-          <div className="heading reveal">
-            <h2>Inside the Bench</h2>
-            <p>The campus stuff you check every day, without your name on it.</p>
-          </div>
-          <div className="grid">
-            {FEATURES.map((feature, index) => (
-              <article key={feature.id} className="card reveal">
-                <div className="thumb dots">
-                  <span className="mono badge">{feature.tags[0]}</span>
-                  <LineIcon name={feature.art} />
-                  <span className="num">0{index + 1}</span>
-                </div>
-                <div className="body">
-                  <h3>{feature.title}</h3>
-                  <p>{feature.blurb}</p>
-                  <ul className="meta mono">
-                    {feature.tags.slice(1).map((tag) => (
-                      <li key={tag}>{tag}</li>
-                    ))}
-                  </ul>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="section">
-          <Row
-            id="drop"
-            no="01"
-            tags="Nightly / 9 PM IST"
-            title="The 9 PM drop"
-            art="crown"
-            lines={DROP_LINES}
-          >
-            <DropCountdown />
-          </Row>
-          <Row
-            id="vault"
-            no="02"
-            tags="Privacy"
-            title="Your name stays in the vault"
-            art="lock"
-            lines={VAULT_LINES}
-          />
-        </section>
-
-        <p className="law">
-          <b>Student-run.</b> Not affiliated with any university administration.
+        <p className="mt-8 text-xs text-[#6f6f6f]">
+          BBHub is independent and not affiliated with any university administration. See our{" "}
+          <Link href="/terms" className="underline">
+            Terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="underline">
+            Privacy Policy
+          </Link>
+          .
         </p>
-      </main>
-
-      <footer>
-        <p>We’ve got your back , you’ve got the bench.</p>
-        <div>
-          <Link href="/join">Log in</Link>
-          <Link href="/">Feed</Link>
-          <Link href="/grievance">Grievance</Link>
-        </div>
-      </footer>
-    </SiteShell>
+      </section>
+    </div>
   );
 }

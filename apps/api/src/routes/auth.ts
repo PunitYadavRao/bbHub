@@ -726,7 +726,7 @@ authRoute.get("/google/callback", async (c) => {
     maxAge: RANKING_CONFIG.sessionTtlDays * 24 * 60 * 60,
   });
 
-  return c.redirect(`${webBase}/`);
+  return c.redirect(`${webBase}/home`);
 });
 
 // Keep gt import used cleanly

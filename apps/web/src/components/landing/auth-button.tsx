@@ -8,7 +8,7 @@ export function NavAuthButton() {
   const { me } = useAuth();
   const signedIn = Boolean(me?.authenticated);
   return (
-    <Link href={signedIn ? "/" : "/join"} className="btn btn-dark btn-sm">
+    <Link href={signedIn ? "/home" : "/join"} className="btn btn-dark btn-sm">
       {signedIn ? "Open BBHub" : "Log in"}
     </Link>
   );

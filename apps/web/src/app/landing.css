@@ -1,8 +1,8 @@
-/* The landing page, now at /about. Scoped so none of it reaches the rest of the app. */
+/* The landing page at /. Scoped so none of it reaches the rest of the app. */
 @layer theme, base, components, utilities;
 
 @layer components {
-  .about {
+  .landing {
     .shell {
       min-height: 100dvh;
       display: flex;

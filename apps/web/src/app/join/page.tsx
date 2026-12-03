@@ -9,9 +9,9 @@ export default function JoinPage() {
     <div className="flex justify-center py-8">
       <JoinModal
         embedded
-        onClose={() => router.push("/")}
+        onClose={() => router.push("/home")}
         onVerified={async () => {
-          router.push("/");
+          router.push("/home");
           router.refresh();
         }}
       />
