@@ -4,7 +4,7 @@ import type { CampusSummary } from "@bbhub/contracts";
 import { Button, CampusMonogram } from "@bbhub/ui";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FiAward, FiCompass, FiLogOut, FiSearch, FiShield, FiUserCheck } from "react-icons/fi";
 import { apiFetch } from "@/lib/api";
@@ -12,6 +12,7 @@ import { useAuth } from "./auth-context";
 
 export function WebShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { me, openJoinModal, logout } = useAuth();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CampusSummary[]>([]);
@@ -38,6 +39,9 @@ export function WebShell({ children }: { children: React.ReactNode }) {
   }, [query]);
 
   const primaryCampus = me?.user?.memberships[0];
+
+  // The about page brings its own full-width header and footer.
+  if (pathname === "/about") return <>{children}</>;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -115,6 +119,9 @@ export function WebShell({ children }: { children: React.ReactNode }) {
               className="inline-flex items-center gap-1 hover:text-[#0d0d0d]"
             >
               <FiAward className="size-4 text-[#E8262B]" /> Bench Wars
+            </Link>
+            <Link href="/about" className="hover:text-[#0d0d0d]">
+              About
             </Link>
           </nav>
 
