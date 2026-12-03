@@ -342,7 +342,8 @@ authRoute.post("/handle", requireVerified, zValidator("json", pickHandleInputSch
   }
 
   const check = validateHandleFormat(handle);
-  if (!check.valid) {
+  // `"reason" in check` narrows without strict mode too (Vercel's TypeScript check is not strict).
+  if (!check.valid && "reason" in check) {
     return c.json({ error: check.reason }, 400);
   }
 
