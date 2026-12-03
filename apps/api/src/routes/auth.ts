@@ -29,7 +29,7 @@ import { getDb, schema, uuidv7 } from "@bbhub/db";
 import { zValidator } from "@hono/zod-validator";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import { deleteCookie, setCookie } from "hono/cookie";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { getSecrets } from "../lib/dto.js";
 import { sendOtpEmail } from "../lib/mailer.js";
 import {
@@ -597,29 +597,54 @@ authRoute.get("/google/status", (c) => {
   });
 });
 
+const GOOGLE_STATE_COOKIE = "bbhub_google_state";
+
+/**
+ * Google sends people back to the web app's `/api/auth/callback/google`, the URL already
+ * registered on the OAuth client, and the web app forwards them here with the same query.
+ */
+function googleRedirectUri() {
+  const webBase = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  return `${webBase.replace(/\/+$/, "")}/api/auth/callback/google`;
+}
+
 authRoute.get("/google/start", (c) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
-  const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
   if (!clientId) {
     return c.json({ error: "Google Workspace sign-in is not configured." }, 400);
   }
+  // Ties the callback to this browser, so nobody can sign someone else in with their own code.
+  const state = generateSessionToken();
+  setCookie(c, GOOGLE_STATE_COOKIE, state, {
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/auth/google",
+    maxAge: 10 * 60,
+  });
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", clientId);
-  url.searchParams.set("redirect_uri", `${apiBase}/auth/google/callback`);
+  url.searchParams.set("redirect_uri", googleRedirectUri());
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", "openid email");
   url.searchParams.set("prompt", "select_account");
+  url.searchParams.set("state", state);
   return c.redirect(url.toString());
 });
 
 authRoute.get("/google/callback", async (c) => {
   const code = c.req.query("code");
+  const state = c.req.query("state");
+  const expectedState = getCookie(c, GOOGLE_STATE_COOKIE);
+  deleteCookie(c, GOOGLE_STATE_COOKIE, { path: "/auth/google" });
   const webBase = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 
-  if (!code || !clientId || !clientSecret) {
+  if (c.req.query("error") === "access_denied") {
+    return c.redirect(`${webBase}/join?error=google_cancelled`);
+  }
+  if (!code || !clientId || !clientSecret || !state || state !== expectedState) {
     return c.redirect(`${webBase}/join?error=google_failed`);
   }
 
@@ -630,7 +655,7 @@ authRoute.get("/google/callback", async (c) => {
       code,
       client_id: clientId,
       client_secret: clientSecret,
-      redirect_uri: `${apiBase}/auth/google/callback`,
+      redirect_uri: googleRedirectUri(),
       grant_type: "authorization_code",
     }),
   });

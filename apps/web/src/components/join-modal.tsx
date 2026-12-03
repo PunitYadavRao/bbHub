@@ -4,8 +4,9 @@ import type { CampusSummary } from "@bbhub/contracts";
 import { compressImageInWorker, uploadBlobWithRetry } from "@bbhub/media";
 import { Button } from "@bbhub/ui";
 import { useEffect, useState } from "react";
-import { FaGoogle } from "react-icons/fa";
+import { FcGoogle } from "react-icons/fc";
 import {
+  FiArrowRight,
   FiCheckCircle,
   FiCreditCard,
   FiGlobe,
@@ -16,6 +17,16 @@ import {
   FiX,
 } from "react-icons/fi";
 import { apiFetch, getApiBaseUrl } from "@/lib/api";
+
+/** Why the Google round trip sent the visitor back to /join (`?error=` from the API). */
+const GOOGLE_ERRORS: Record<string, string> = {
+  google_failed: "Google sign-in didn't finish. Please try again.",
+  google_cancelled: "Google sign-in was cancelled.",
+  google_token_failed: "Google couldn't confirm your sign-in. Please try again.",
+  college_email_required: "Use your college Google account, not a personal Gmail.",
+  unknown_domain:
+    "We don't recognise that college's Google domain yet. Use the email code below, or propose your domain.",
+};
 
 type Props = {
   initialCampus?: {
@@ -35,6 +46,7 @@ export function JoinModal({ initialCampus, onClose, onVerified, embedded = false
   const [code, setCode] = useState("");
   const [devCodeHint, setDevCodeHint] = useState<string | null>(null);
   const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [googleOpening, setGoogleOpening] = useState(false);
   const [domainHint, setDomainHint] = useState<{
     matched: boolean;
     blocked: boolean;
@@ -57,6 +69,11 @@ export function JoinModal({ initialCampus, onClose, onVerified, embedded = false
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("error");
+    if (code) setError(GOOGLE_ERRORS[code] ?? GOOGLE_ERRORS.google_failed ?? null);
+  }, []);
 
   useEffect(() => {
     apiFetch<{ enabled: boolean }>("/auth/google/status")
@@ -265,6 +282,46 @@ export function JoinModal({ initialCampus, onClose, onVerified, embedded = false
 
       {step === "email" && (
         <form onSubmit={handleSendOtp} className="mt-5 space-y-4">
+          {googleEnabled && (
+            <>
+              <a
+                href={`${getApiBaseUrl()}/auth/google/start`}
+                onClick={() => setGoogleOpening(true)}
+                aria-busy={googleOpening}
+                className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl bg-[#0d0d0d] p-1.5 pr-4 text-white transition-transform duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8262B] active:scale-[0.98]"
+              >
+                {/* Pixel dot texture, like the landing's red page. */}
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-[radial-gradient(circle,rgb(255_255_255/0.16)_0_1px,transparent_1.4px)] bg-size-[8px_8px]"
+                />
+                {/* Brand red wipes in from the left on hover. */}
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 origin-left scale-x-0 bg-[#E8262B] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
+                />
+                <span className="relative grid size-10 shrink-0 place-items-center rounded-lg bg-white">
+                  <FcGoogle className="size-5" />
+                </span>
+                <span className="relative min-w-0 flex-1 text-left">
+                  <span className="block text-sm font-semibold">
+                    {googleOpening ? "Opening Google..." : "Continue with Google"}
+                  </span>
+                  <span className="font-mono-label block text-[10px] text-white/55 transition-colors group-hover:text-white/85">
+                    College Workspace account
+                  </span>
+                </span>
+                <FiArrowRight className="relative size-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
+              </a>
+
+              <div className="flex items-center gap-3 text-[11px] text-[#6f6f6f]">
+                <span className="h-px flex-1 bg-[#e7e7e5]" />
+                or use your college email
+                <span className="h-px flex-1 bg-[#e7e7e5]" />
+              </div>
+            </>
+          )}
+
           <div>
             <label htmlFor="join-email" className="block text-xs font-medium text-[#0d0d0d]">
               College email address
@@ -317,16 +374,6 @@ export function JoinModal({ initialCampus, onClose, onVerified, embedded = false
           >
             {loading ? "Sending 6-digit code..." : "Send 6-digit verification code"}
           </Button>
-
-          {googleEnabled && (
-            <a
-              href={`${getApiBaseUrl()}/auth/google/start`}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#d6d6d3] bg-white px-4 py-2.5 text-sm font-medium text-[#0d0d0d] hover:border-[#0d0d0d]"
-            >
-              <FaGoogle className="size-4 text-[#E8262B]" />
-              Continue with Google Workspace
-            </a>
-          )}
 
           <div className="text-center">
             <button

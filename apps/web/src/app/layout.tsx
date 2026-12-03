@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Inter_Tight, JetBrains_Mono, Pixelify_Sans } from "next/font/google";
+import { connection } from "next/server";
 import { AuthProvider } from "@/components/auth-context";
 import { WebShell } from "@/components/shell";
 import "./globals.css";
@@ -41,7 +42,11 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // proxy.ts gives every request a fresh CSP nonce, which only a per-request render can carry.
+  // A prerendered page ships scripts without it, the browser blocks them, and nothing works.
+  await connection();
+
   return (
     <html
       lang="en"
