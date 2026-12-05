@@ -20,8 +20,9 @@ export function FeedClient({
   country,
   city,
 }: {
-  initialPosts: PostCardDto[];
-  initialCursor: string | null;
+  /** Server-rendered first page of the "hot" sort. Leave out to load it on the client. */
+  initialPosts?: PostCardDto[];
+  initialCursor?: string | null;
   scope: "global" | "country" | "city" | "campus";
   campusSlug?: string;
   country?: string;
@@ -47,9 +48,9 @@ export function FeedClient({
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialData:
-      sort === "hot"
+      sort === "hot" && initialPosts
         ? {
-            pages: [{ posts: initialPosts, nextCursor: initialCursor }],
+            pages: [{ posts: initialPosts, nextCursor: initialCursor ?? null }],
             pageParams: [undefined],
           }
         : undefined,
@@ -75,9 +76,10 @@ export function FeedClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.authenticated, posts.length]);
 
-  // Poll head ID every 30s for "N new posts" pill
+  // Poll head ID every 30s for "N new posts" pill. Keyed on the head ID, not the posts array,
+  // so scrolling (which re-renders) doesn't keep restarting the timer.
+  const headId = posts[0]?.id;
   useEffect(() => {
-    const headId = posts[0]?.id;
     if (!headId) return;
     const timer = setInterval(async () => {
       try {
@@ -91,7 +93,7 @@ export function FeedClient({
       } catch {}
     }, 30_000);
     return () => clearInterval(timer);
-  }, [campusSlug, city, country, posts, scope]);
+  }, [campusSlug, city, country, headId, scope]);
 
   // Prefetch next page around 70% scroll
   useEffect(() => {
@@ -143,6 +145,7 @@ export function FeedClient({
             onClick={() => {
               setNewCount(0);
               void query.refetch();
+              listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
             className="inline-flex items-center gap-1 rounded-full bg-[#E8262B] px-3 py-1 text-xs font-medium text-white"
           >
@@ -151,11 +154,31 @@ export function FeedClient({
         )}
       </div>
 
-      {posts.length === 0 ? (
+      {query.isPending ? (
+        <FeedSkeleton />
+      ) : query.isError && posts.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#d6d6d3] bg-white p-10 text-center">
+          <p className="text-sm font-semibold text-[#0d0d0d]">Couldn&apos;t load the bench.</p>
+          <p className="mt-1 text-xs text-[#6f6f6f]">Check your connection and try again.</p>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {query.isFetching ? "Retrying..." : "Retry"}
+          </Button>
+        </div>
+      ) : posts.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[#d6d6d3] bg-white p-10 text-center">
           <p className="text-sm font-semibold text-[#0d0d0d]">The bench is quiet here.</p>
           <p className="mt-1 text-xs text-[#6f6f6f]">
-            Be the first verified student to drop something on this campus.
+            {scope === "campus"
+              ? "Be the first verified student to drop something on this campus."
+              : sort === "today"
+                ? "Nothing posted today yet. Check Hot for the latest."
+                : "No posts here yet."}
           </p>
         </div>
       ) : (
@@ -205,6 +228,26 @@ export function FeedClient({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Grey placeholder cards shown while a feed's first page loads. */
+export function FeedSkeleton({ count = 3 }: { count?: number }) {
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="Loading posts">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="animate-pulse rounded-xl border border-[#e7e7e5] bg-white p-4">
+          <div className="flex gap-3">
+            <div className="h-14 w-5 rounded bg-[#f0f0ee]" />
+            <div className="flex-1 space-y-2.5">
+              <div className="h-3 w-40 rounded bg-[#f0f0ee]" />
+              <div className="h-3.5 w-11/12 rounded bg-[#f0f0ee]" />
+              <div className="h-3.5 w-2/3 rounded bg-[#f0f0ee]" />
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

@@ -2,8 +2,7 @@ import type { CampusSummary, PostCardDto } from "@bbhub/contracts";
 import { CampusMonogram } from "@bbhub/ui";
 import Link from "next/link";
 import { FiArrowRight, FiAward, FiGlobe, FiLock, FiUnlock } from "react-icons/fi";
-import { FeedClient } from "@/components/feed-client";
-import { PinnedCampusBanner } from "@/components/pinned-campus-banner";
+import { HomeFeed } from "@/components/home-feed";
 import { apiFetch } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +41,8 @@ export default async function HomePage() {
           </h1>
           <p className="text-sm leading-relaxed text-[#555]">
             Browse global campus feeds, 9 PM Drops, mess ratings, and applicant Q&amp;A with zero
-            login. Verify your college email only when you want to post, vote, or comment.
+            login. Sign in with your college Google account only when you want to post, vote, or
+            comment.
           </p>
           <div className="flex flex-wrap gap-2.5 pt-2">
             <Link
@@ -62,20 +62,7 @@ export default async function HomePage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <section className="space-y-4">
-          <PinnedCampusBanner />
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold tracking-tight text-[#0d0d0d]">Global Bench</h2>
-            <Link href="/in" className="text-xs font-medium text-[#E8262B] hover:underline">
-              Browse India campuses →
-            </Link>
-          </div>
-          <FeedClient
-            initialPosts={feedData.posts}
-            initialCursor={feedData.nextCursor}
-            scope="global"
-          />
-        </section>
+        <HomeFeed initialPosts={feedData.posts} initialCursor={feedData.nextCursor} />
 
         <aside className="space-y-4">
           <div className="rounded-xl border border-[#e7e7e5] bg-white p-4">
