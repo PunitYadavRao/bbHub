@@ -32,7 +32,7 @@ export default async function GeoFeedPage({
   try {
     const [f, c] = await Promise.all([
       apiFetch<{ posts: PostCardDto[]; nextCursor: string | null }>(`/feed?${qs.toString()}`, {
-        nextRevalidate: 15,
+        cache: "no-store",
       }),
       apiFetch<{ campuses: CampusSummary[] }>(
         `/campuses/search?country=${encodeURIComponent(countryCode)}&limit=12`,

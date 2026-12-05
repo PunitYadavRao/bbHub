@@ -20,6 +20,14 @@ export const mediaRoute = new Hono<ApiEnv>();
 
 const LOCAL_UPLOAD_ROOT = join(process.cwd(), ".local-uploads");
 
+// Photo uploads are turned off across the site. Registered first, so it answers before the
+// upload handlers below; serving existing public files still works.
+mediaRoute.on(
+  ["POST", "PUT"],
+  ["/uploads", "/local-put/*", "/verify-upload", "/local-verify-put/*"],
+  (c) => c.json({ error: "Photo uploads are turned off." }, 410),
+);
+
 /** Step 3 of posting pipeline: issue signed PUT URLs (R2 in prod, local PUT in dev) */
 mediaRoute.post(
   "/uploads",

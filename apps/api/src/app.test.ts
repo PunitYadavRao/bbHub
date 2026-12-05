@@ -46,11 +46,10 @@ describe("@bbhub/api", () => {
     expect(revokeRes.status).toBe(401);
   });
 
-  it("issues verification upload slots and validates private upload path", async () => {
-    const slotRes = await app.request("/media/verify-upload", { method: "POST" });
-    expect(slotRes.status).toBe(200);
-    const body = (await slotRes.json()) as { requestId: string; key: string; putUrl: string };
-    expect(body.key).toMatch(/^verify\/.*\.webp$/);
-    expect(body.putUrl).toContain(body.requestId);
+  it("refuses photo uploads, which are turned off", async () => {
+    for (const path of ["/media/verify-upload", "/media/uploads"]) {
+      const res = await app.request(path, { method: "POST" });
+      expect(res.status).toBe(410);
+    }
   });
 });

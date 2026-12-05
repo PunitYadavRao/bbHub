@@ -133,7 +133,8 @@ export function toPostCardDto(
     pollOptions: row.pollOptions,
     up: row.up,
     down: row.down,
-    score: row.up - row.down,
+    // Shown to people, so never below zero.
+    score: Math.max(0, row.up - row.down),
     hot: row.hot,
     commentCount: row.commentCount,
     status: row.status as PostCardDto["status"],

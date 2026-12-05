@@ -195,8 +195,11 @@ export const DISPOSABLE_DOMAIN_SAMPLES = new Set<string>([
 ]);
 
 export const CACHE_HEADERS = {
-  feed: "public, s-maxage=15, stale-while-revalidate=60",
-  post: "public, s-maxage=30, stale-while-revalidate=120",
+  // Not cached: a cached copy hid new posts, replies and votes until it expired.
+  feed: "private, no-store",
+  post: "private, no-store",
   campusMeta: "public, s-maxage=86400, stale-while-revalidate=86400",
+  // Headline counts on the landing page: a minute stale is fine.
+  stats: "public, s-maxage=60, stale-while-revalidate=300",
   privateNoStore: "private, no-store",
 } as const;

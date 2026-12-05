@@ -28,9 +28,14 @@ function subscribe(onTick: () => void) {
 const readClock = () => format(msUntilDrop(Date.now()));
 const serverClock = () => "--:--:--";
 
+/** "HH:MM:SS" until the next 9 PM IST drop, ticking every second ("--:--:--" on the server). */
+export function useDropCountdown() {
+  return useSyncExternalStore(subscribe, readClock, serverClock);
+}
+
 /** Time left until tonight's 9 PM IST drop, in large numerals. */
 export function DropCountdown() {
-  const left = useSyncExternalStore(subscribe, readClock, serverClock);
+  const left = useDropCountdown();
   return (
     <p className="bbh-countdown">
       <span className="bbh-countdown__label">Next drop in</span>

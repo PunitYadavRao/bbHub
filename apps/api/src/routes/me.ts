@@ -17,7 +17,7 @@ meRoute.get("/state", zValidator("query", meStateQuerySchema), async (c) => {
   c.header("Cache-Control", CACHE_HEADERS.privateNoStore);
 
   if (!actor) {
-    return c.json({ authenticated: false, user: null, votes: {} });
+    return c.json({ authenticated: false, user: null, votes: {}, polls: {}, reported: [] });
   }
 
   const rawIds = c.req.valid("query").ids ?? "";
@@ -28,15 +28,56 @@ meRoute.get("/state", zValidator("query", meStateQuerySchema), async (c) => {
     .slice(0, 100);
 
   const votesMap: Record<string, number> = {};
+  const pollsMap: Record<string, string> = {};
+  const reported: string[] = [];
   if (ids.length > 0) {
     const db = getDb();
-    const voteRows = await db
-      .select({ targetId: schema.votes.targetId, value: schema.votes.value })
-      .from(schema.votes)
-      .where(and(eq(schema.votes.userId, actor.userId), inArray(schema.votes.targetId, ids)));
+    const [voteRows, pollRows, reportRows] = await Promise.all([
+      db
+        .select({ targetId: schema.votes.targetId, value: schema.votes.value })
+        .from(schema.votes)
+        .where(
+          and(
+            eq(schema.votes.userId, actor.userId),
+            eq(schema.votes.targetType, "post"),
+            inArray(schema.votes.targetId, ids),
+          ),
+        ),
+      db
+        .select({
+          targetId: schema.votes.targetId,
+          value: schema.votes.value,
+          pollOptions: schema.posts.pollOptions,
+        })
+        .from(schema.votes)
+        .innerJoin(schema.posts, eq(schema.posts.id, schema.votes.targetId))
+        .where(
+          and(
+            eq(schema.votes.userId, actor.userId),
+            eq(schema.votes.targetType, "poll"),
+            inArray(schema.votes.targetId, ids),
+          ),
+        ),
+      db
+        .selectDistinct({ targetId: schema.reports.targetId })
+        .from(schema.reports)
+        .where(
+          and(
+            eq(schema.reports.reporterId, actor.userId),
+            eq(schema.reports.targetType, "post"),
+            inArray(schema.reports.targetId, ids),
+          ),
+        ),
+    ]);
     for (const v of voteRows) {
       votesMap[v.targetId] = v.value;
     }
+    // A poll answer is stored as the chosen option's position, counted from 1.
+    for (const row of pollRows) {
+      const option = row.pollOptions?.[row.value - 1];
+      if (option) pollsMap[row.targetId] = option.id;
+    }
+    for (const row of reportRows) reported.push(row.targetId);
   }
 
   const badges: string[] = [];
@@ -63,6 +104,8 @@ meRoute.get("/state", zValidator("query", meStateQuerySchema), async (c) => {
       })),
     },
     votes: votesMap,
+    polls: pollsMap,
+    reported,
   });
 });
 

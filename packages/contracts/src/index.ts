@@ -162,6 +162,10 @@ export const meProfileSchema = z.object({
     })
     .nullable(),
   votes: z.record(z.string(), z.number().int()),
+  /** Poll posts this person answered: post id -> chosen option id. */
+  polls: z.record(z.string(), z.string()).optional(),
+  /** Posts this person already reported. */
+  reported: z.array(z.string()).optional(),
 });
 export type MeProfile = z.infer<typeof meProfileSchema>;
 
@@ -222,6 +226,15 @@ export const postCardDtoSchema = z.object({
   createdAt: z.string(),
 });
 export type PostCardDto = z.infer<typeof postCardDtoSchema>;
+
+/** Real headline numbers for one campus (GET /campuses/:slug/stats). */
+export const campusStatsSchema = z.object({
+  /** Verified, unexpired student memberships. */
+  studentsCount: z.number().int().nonnegative(),
+  /** Visible posts since local midnight in the campus time zone. */
+  postsTodayCount: z.number().int().nonnegative(),
+});
+export type CampusStats = z.infer<typeof campusStatsSchema>;
 
 export const createPostInputSchema = z.object({
   campusId: uuidSchema,

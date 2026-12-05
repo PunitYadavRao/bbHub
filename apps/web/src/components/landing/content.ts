@@ -4,24 +4,24 @@ import type { LineIconName } from "./line-icons";
 
 export const DOMAIN_NOTE = "Only @rishihood.edu.in & @nst.rishihood.edu.in";
 
-/** Made-up examples for the hero, labelled as a sneak peek. Not real posts. */
-export const PEEK = [
-  {
-    alias: "Blue Lantern 7",
-    text: "said “present sir” for my roommate. sir was looking right at me.",
-  },
-  { alias: "Quiet Mango 42", text: "today’s mess paneer: 2/10. the 2 is for courage." },
-  { alias: "Neon Otter 3", text: "whoever microwaves fish at 1 AM, we just want to talk." },
-];
+/** One made-up example for the hero, labelled as an example. Not a real post. */
+export const PEEK = {
+  alias: "Blue Lantern 7",
+  text: "said “present sir” for my roommate. sir was looking right at me.",
+};
 
-/** The red page: the whole idea in three lines, each with what it means. */
+/** The red page: the idea in two lines. `lead` is white and `tail` black; `means` sits under them. */
 export const CREED = [
-  { line: "One campus.", means: "Only Rishihood college accounts get in." },
   {
-    line: "One drop a night.",
+    lead: "One drop",
+    tail: "a night.",
     means: "One question at 9 PM. The best answer wears the crown for 24 hours.",
   },
-  { line: "No real names.", means: "Just your secret alias. Never your name or roll number." },
+  {
+    lead: "No real",
+    tail: "names.",
+    means: "Just your secret alias. Never your name or roll number.",
+  },
 ];
 
 export type Feature = {

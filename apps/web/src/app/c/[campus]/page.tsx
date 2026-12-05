@@ -20,7 +20,7 @@ export default async function CampusPage({ params }: { params: Promise<{ campus:
       }),
       apiFetch<{ posts: PostCardDto[]; nextCursor: string | null }>(
         `/feed?scope=campus&campusSlug=${encodeURIComponent(slug)}&sort=hot`,
-        { nextRevalidate: 15 },
+        { cache: "no-store" },
       ),
     ]);
   } catch {
