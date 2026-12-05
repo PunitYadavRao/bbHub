@@ -15,13 +15,27 @@ reportsRoute.post("/", requireVerified, zValidator("json", reportInputSchema), a
   const input = c.req.valid("json");
   const trust = getTrustConfig(actor.trustLevel);
   const store = getHotStore();
+  const db = getDb();
+
+  // Reporting the same thing twice does nothing more: it stays reported.
+  const [already] = await db
+    .select({ id: schema.reports.id })
+    .from(schema.reports)
+    .where(
+      and(
+        eq(schema.reports.reporterId, actor.userId),
+        eq(schema.reports.targetType, input.targetType),
+        eq(schema.reports.targetId, input.targetId),
+      ),
+    )
+    .limit(1);
+  if (already) return c.json({ ok: true, alreadyReported: true });
 
   const count = await store.incrWindow(`rl:reports:${actor.userId}`, 86400);
   if (count > trust.reportsPerDay) {
     return c.json({ error: "Daily report limit reached." }, 429);
   }
 
-  const db = getDb();
   let campusId: string | null = null;
 
   if (input.targetType === "post") {

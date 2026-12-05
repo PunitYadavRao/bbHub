@@ -6,7 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { FiAward, FiCompass, FiLogOut, FiSearch, FiShield, FiUserCheck } from "react-icons/fi";
+import { FiAward, FiLogOut, FiSearch, FiShield, FiUserCheck } from "react-icons/fi";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "./auth-context";
 
@@ -69,7 +69,7 @@ export function WebShell({ children }: { children: React.ReactNode }) {
                   router.push(`/search?q=${encodeURIComponent(query.trim())}`);
                 }
               }}
-              placeholder="Search 32,000+ campuses..."
+              placeholder="Search campuses..."
               className="w-full rounded-lg border border-[#e7e7e5] bg-[#f6f6f4] py-1.5 pr-3 pl-9 text-sm text-[#0d0d0d] placeholder:text-[#6f6f6f] focus:border-[#E8262B] focus:bg-white focus:outline-none"
             />
             {openResults && results.length > 0 && (
@@ -108,9 +108,6 @@ export function WebShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <nav className="hidden items-center gap-4 text-sm text-[#6f6f6f] md:flex">
-            <Link href="/in" className="inline-flex items-center gap-1 hover:text-[#0d0d0d]">
-              <FiCompass className="size-4" /> India
-            </Link>
             <Link href="/search" className="hover:text-[#0d0d0d]">
               Campuses
             </Link>
@@ -159,7 +156,11 @@ export function WebShell({ children }: { children: React.ReactNode }) {
                 </button>
               </>
             ) : (
-              <Button size="sm" onClick={() => openJoinModal()}>
+              <Button
+                size="sm"
+                className="shrink-0 whitespace-nowrap"
+                onClick={() => openJoinModal()}
+              >
                 Verify to post
               </Button>
             )}

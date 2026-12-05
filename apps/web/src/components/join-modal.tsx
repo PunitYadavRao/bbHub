@@ -1,10 +1,9 @@
 "use client";
 
-import { compressImageInWorker, uploadBlobWithRetry } from "@bbhub/media";
 import { Button } from "@bbhub/ui";
 import { useEffect, useState } from "react";
 import { FcGoogle } from "react-icons/fc";
-import { FiArrowRight, FiCreditCard, FiGlobe, FiShield, FiUsers, FiX } from "react-icons/fi";
+import { FiArrowRight, FiGlobe, FiShield, FiUsers, FiX } from "react-icons/fi";
 import { apiFetch, getApiBaseUrl } from "@/lib/api";
 
 /** Why the Google round trip sent the visitor back to /join (`?error=` from the API). */
@@ -30,7 +29,7 @@ type Props = {
 
 export function JoinModal({ initialCampus, onClose, embedded = false }: Props) {
   const [step, setStep] = useState<"google" | "fallback">("google");
-  const [fallbackTab, setFallbackTab] = useState<"domain" | "id_card" | "vouch">("domain");
+  const [fallbackTab, setFallbackTab] = useState<"domain" | "vouch">("domain");
   const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
   const [googleOpening, setGoogleOpening] = useState(false);
   const [resolvedCampus] = useState<{
@@ -43,7 +42,6 @@ export function JoinModal({ initialCampus, onClose, embedded = false }: Props) {
 
   const [proposedDomain, setProposedDomain] = useState("");
   const [fallbackNote, setFallbackNote] = useState("");
-  const [idCardFile, setIdCardFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -78,27 +76,6 @@ export function JoinModal({ initialCampus, onClose, embedded = false }: Props) {
         });
         setInfo(
           `Domain proposal submitted (${res.requestId.slice(0, 8)}). Auto-activates after admin review or 3 OTP verifications.`,
-        );
-      } else if (fallbackTab === "id_card") {
-        if (!idCardFile) {
-          setError("Select a photo of your student ID card.");
-          return;
-        }
-        const compressed = await compressImageInWorker(idCardFile);
-        const slot = await apiFetch<{ key: string; putUrl: string }>("/media/verify-upload", {
-          method: "POST",
-        });
-        await uploadBlobWithRetry({ url: slot.putUrl, blob: compressed.blob });
-        const res = await apiFetch<{ requestId: string }>("/auth/verification/id-card", {
-          method: "POST",
-          body: JSON.stringify({
-            campusId: targetCampusId,
-            evidenceKey: slot.key,
-            note: fallbackNote.trim() || undefined,
-          }),
-        });
-        setInfo(
-          `ID card uploaded to private queue (${res.requestId.slice(0, 8)}). Evidence is deleted immediately after review.`,
         );
       } else {
         const res = await apiFetch<{ requestId: string }>("/auth/verification/vouch", {
@@ -201,7 +178,7 @@ export function JoinModal({ initialCampus, onClose, embedded = false }: Props) {
               onClick={() => setStep("fallback")}
               className="text-xs text-[#6f6f6f] underline hover:text-[#0d0d0d]"
             >
-              No college email? Verify via ID card, domain proposal, or 2-student vouch
+              No college email? Verify via domain proposal or a 2-student vouch
             </button>
           </div>
 
@@ -217,7 +194,7 @@ export function JoinModal({ initialCampus, onClose, embedded = false }: Props) {
 
       {step === "fallback" && (
         <form onSubmit={submitFallback} className="mt-5 space-y-4">
-          <div className="grid grid-cols-3 gap-1 rounded-lg border border-[#e7e7e5] bg-[#f6f6f4] p-1 text-xs">
+          <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#e7e7e5] bg-[#f6f6f4] p-1 text-xs">
             <button
               type="button"
               onClick={() => setFallbackTab("domain")}
@@ -226,15 +203,6 @@ export function JoinModal({ initialCampus, onClose, embedded = false }: Props) {
               }`}
             >
               <FiGlobe className="size-3.5" /> Domain
-            </button>
-            <button
-              type="button"
-              onClick={() => setFallbackTab("id_card")}
-              className={`inline-flex items-center justify-center gap-1 rounded-md py-1.5 font-medium ${
-                fallbackTab === "id_card" ? "bg-white text-[#0d0d0d]" : "text-[#6f6f6f]"
-              }`}
-            >
-              <FiCreditCard className="size-3.5" /> ID Card
             </button>
             <button
               type="button"
@@ -255,21 +223,6 @@ export function JoinModal({ initialCampus, onClose, embedded = false }: Props) {
               placeholder="Official college domain (e.g. cs.iitd.ac.in)"
               className="w-full rounded-lg border border-[#d6d6d3] bg-[#f6f6f4] px-3 py-2 text-sm focus:border-[#E8262B] focus:bg-white focus:outline-none"
             />
-          )}
-
-          {fallbackTab === "id_card" && (
-            <div className="space-y-2">
-              <input
-                type="file"
-                accept="image/*"
-                required
-                onChange={(e) => setIdCardFile(e.target.files?.[0] ?? null)}
-                className="w-full rounded-lg border border-[#d6d6d3] bg-[#f6f6f4] p-2 text-xs"
-              />
-              <p className="text-[11px] text-[#6f6f6f]">
-                EXIF stripped in browser. Stored in private bucket and deleted upon mod decision.
-              </p>
-            </div>
           )}
 
           {fallbackTab !== "domain" && (

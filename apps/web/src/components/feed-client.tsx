@@ -2,7 +2,7 @@
 
 import type { PostCardDto } from "@bbhub/contracts";
 import { Button } from "@bbhub/ui";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, useState } from "react";
 import { FiArrowUp } from "react-icons/fi";
@@ -10,7 +10,7 @@ import { apiFetch } from "@/lib/api";
 import { useAuth } from "./auth-context";
 import { PostCard } from "./post-card";
 
-const SORTS = ["hot", "today", "latest", "top"] as const;
+const SORTS = ["hot", "today", "top"] as const;
 
 export function FeedClient({
   initialPosts,
@@ -28,13 +28,15 @@ export function FeedClient({
   country?: string;
   city?: string;
 }) {
-  const { me, refreshMe } = useAuth();
+  const { me } = useAuth();
+  const queryClient = useQueryClient();
   const [sort, setSort] = useState<(typeof SORTS)[number]>("hot");
   const [newCount, setNewCount] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const queryKey = ["feed", scope, campusSlug ?? "", country ?? "", city ?? "", sort];
   const query = useInfiniteQuery({
-    queryKey: ["feed", scope, campusSlug ?? "", country ?? "", city ?? "", sort],
+    queryKey,
     queryFn: async ({ pageParam }) => {
       const qs = new URLSearchParams({ scope, sort });
       if (campusSlug) qs.set("campusSlug", campusSlug);
@@ -58,23 +60,25 @@ export function FeedClient({
 
   const posts = query.data?.pages.flatMap((p) => p.posts) ?? [];
 
-  // Refresh immediately when a post is created locally
+  // A post made on this page goes straight to the top of the feed, with no refetch.
   useEffect(() => {
-    const onCreated = () => {
-      void query.refetch();
+    const onCreated = (event: Event) => {
+      const created = (event as CustomEvent<PostCardDto | null>).detail;
+      if (!created || created.status !== "visible") return;
+      if (campusSlug && created.campusSlug !== campusSlug) return;
+      queryClient.setQueryData<InfiniteData<{ posts: PostCardDto[]; nextCursor: string | null }>>(
+        queryKey,
+        (data) => {
+          if (!data) return data;
+          const [first, ...rest] = data.pages;
+          if (!first || first.posts.some((p) => p.id === created.id)) return data;
+          return { ...data, pages: [{ ...first, posts: [created, ...first.posts] }, ...rest] };
+        },
+      );
     };
     window.addEventListener("bbhub:post-created", onCreated);
     return () => window.removeEventListener("bbhub:post-created", onCreated);
   }, [query]);
-
-  // Overlay personalized votes when authenticated
-  useEffect(() => {
-    const ids = posts.map((p) => p.id);
-    if (ids.length > 0 && me?.authenticated) {
-      void refreshMe(ids);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [me?.authenticated, posts.length]);
 
   // Poll head ID every 30s for "N new posts" pill. Keyed on the head ID, not the posts array,
   // so scrolling (which re-renders) doesn't keep restarting the timer.

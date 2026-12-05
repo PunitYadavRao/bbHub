@@ -25,6 +25,7 @@ export default function PostThreadPage() {
   const [body, setBody] = useState("");
   const [asHandle, setAsHandle] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -62,9 +63,11 @@ export default function PostThreadPage() {
       });
       return;
     }
+    if (sending || !body.trim()) return;
     setError(null);
+    setSending(true);
     try {
-      await apiFetch("/comments", {
+      const res = await apiFetch<{ comment: CommentDto & { status: string } }>("/comments", {
         method: "POST",
         body: JSON.stringify({
           postId: post.id,
@@ -75,9 +78,29 @@ export default function PostThreadPage() {
       });
       setBody("");
       setReplyTo(null);
-      await load();
+      // Show the reply straight away, under its parent, without reloading the thread.
+      if (res.comment.status === "visible") {
+        setComments((prev) => {
+          if (!res.comment.parentId) return [...prev, res.comment];
+          const parentIdx = prev.findIndex((c) => c.id === res.comment.parentId);
+          if (parentIdx < 0) return [...prev, res.comment];
+          let insertAt = parentIdx + 1;
+          while (
+            insertAt < prev.length &&
+            (prev[insertAt]?.depth ?? 0) > (prev[parentIdx]?.depth ?? 0)
+          ) {
+            insertAt++;
+          }
+          return [...prev.slice(0, insertAt), res.comment, ...prev.slice(insertAt)];
+        });
+        setPost((prev) => (prev ? { ...prev, commentCount: prev.commentCount + 1 } : prev));
+      } else {
+        setError("Your reply is held for a quick safety review.");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to reply.");
+    } finally {
+      setSending(false);
     }
   }
 
@@ -143,8 +166,8 @@ export default function PostThreadPage() {
               Cancel nested reply
             </Button>
           )}
-          <Button type="submit" size="sm">
-            {me?.authenticated ? "Reply" : "Verify & Reply"}
+          <Button type="submit" size="sm" disabled={sending}>
+            {me?.authenticated ? (sending ? "Replying..." : "Reply") : "Verify & Reply"}
           </Button>
         </div>
       </form>
@@ -157,7 +180,9 @@ export default function PostThreadPage() {
             className="rounded-xl border border-[#e7e7e5] bg-white p-3.5"
           >
             <div className="flex items-center gap-2 text-xs text-[#6f6f6f]">
-              <span className="font-semibold text-[#0d0d0d]">{cm.authorLabel}</span>
+              <span className="font-pixelify text-[13px] font-bold tracking-wide text-[#0d0d0d]">
+                {cm.authorLabel}
+              </span>
               {cm.isOp && (
                 <span className="rounded bg-red-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#E8262B]">
                   OP

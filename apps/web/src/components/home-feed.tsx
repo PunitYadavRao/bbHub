@@ -2,126 +2,118 @@
 
 import type { PostCardDto } from "@bbhub/contracts";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import {
+  type HomeTab,
+  hintFromMe,
+  type MemberHint,
+  sameHint,
+  writeHomeTab,
+  writeMemberHint,
+} from "@/lib/member-hint";
 import { useAuth } from "./auth-context";
-import { FeedClient, FeedSkeleton } from "./feed-client";
+import { FeedClient } from "./feed-client";
 import { PostComposer } from "./post-composer";
 
-type Tab = "campus" | "global";
-const TAB_KEY = "bbhub_home_tab";
-
 /**
- * The /home feed. Visitors get the global bench. Verified students also get their own
- * campus feed (with a composer), which is the default and remembered per browser.
+ * The /home feed: a campus tab (the student's own campus, or Rishihood for visitors) and the
+ * global bench. The server picks the layout and the first tab from cookies, so nothing jumps
+ * on load; this only corrects course if the sign-in hint turns out to be stale.
  */
 export function HomeFeed({
+  member,
+  campus,
+  initialTab,
   initialPosts,
   initialCursor,
 }: {
+  /** Who the server thinks this is (from the hint cookie). */
+  member: MemberHint | null;
+  /** The campus tab's campus. */
+  campus: { campusSlug: string; campusName: string };
+  initialTab: HomeTab;
+  /** First page of `initialTab`'s hot feed, rendered on the server. */
   initialPosts: PostCardDto[];
   initialCursor: string | null;
 }) {
+  const router = useRouter();
   const { me, loading } = useAuth();
-  // undefined until localStorage has been read (after hydration).
-  const [saved, setSaved] = useState<Tab | null | undefined>(undefined);
+  const [tab, setTab] = useState<HomeTab>(initialTab);
+  const corrected = useRef(false);
 
+  // The hint was missing or stale (just signed in, signed out elsewhere, session expired):
+  // fix the cookie and re-render on the server once. Never loops, even if cookies are blocked.
   useEffect(() => {
-    try {
-      const value = localStorage.getItem(TAB_KEY);
-      setSaved(value === "campus" || value === "global" ? value : null);
-    } catch {
-      setSaved(null);
-    }
-  }, []);
+    if (loading || corrected.current) return;
+    const actual = hintFromMe(me);
+    if (sameHint(actual, member)) return;
+    corrected.current = true;
+    writeMemberHint(actual);
+    router.refresh();
+  }, [loading, me, member, router]);
 
-  const memberships = me?.user?.memberships ?? [];
-  const campus = memberships.find((m) => m.isPrimary) ?? memberships[0];
-  const tab: Tab = campus ? (saved ?? "campus") : "global";
-
-  // Members land on their campus by default; remember that so the next visit doesn't
-  // flash the global feed first while sign-in is still being checked.
-  const hasCampus = Boolean(campus);
-  useEffect(() => {
-    if (!hasCampus || saved !== null) return;
-    setSaved("campus");
-    try {
-      localStorage.setItem(TAB_KEY, "campus");
-    } catch {}
-  }, [hasCampus, saved]);
-
-  function choose(next: Tab) {
-    setSaved(next);
-    try {
-      localStorage.setItem(TAB_KEY, next);
-    } catch {}
+  function choose(next: HomeTab) {
+    setTab(next);
+    writeHomeTab(next);
   }
 
-  // Their last pick was their campus, but we don't know who they are yet: hold, don't flash.
-  const waiting = loading && saved === "campus";
+  const initial = (which: HomeTab) =>
+    which === initialTab ? { initialPosts, initialCursor } : ({} as const);
 
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        {campus ? (
-          <div role="tablist" aria-label="Feed" className="flex min-w-0 items-center gap-4">
-            {(
-              [
-                ["campus", campus.campusName],
-                ["global", "Global Bench"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={tab === value}
-                onClick={() => choose(value)}
-                className={`min-w-0 truncate text-lg font-bold tracking-tight transition-colors ${
-                  tab === value ? "text-[#0d0d0d]" : "text-[#b4b4b0] hover:text-[#6f6f6f]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <h2 className="text-lg font-bold tracking-tight text-[#0d0d0d]">Global Bench</h2>
-        )}
-        {campus && tab === "campus" ? (
+        <div role="tablist" aria-label="Feed" className="flex min-w-0 items-center gap-4">
+          {(
+            [
+              ["campus", campus.campusName],
+              ["global", "Global Bench"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => choose(value)}
+              className={`min-w-0 truncate text-lg font-bold tracking-tight transition-colors ${
+                tab === value ? "text-[#0d0d0d]" : "text-[#b4b4b0] hover:text-[#6f6f6f]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === "campus" && (
           <Link
             href={`/c/${campus.campusSlug}`}
             className="hidden shrink-0 text-xs font-medium text-[#E8262B] hover:underline sm:inline"
           >
             Campus page →
           </Link>
-        ) : (
-          <Link
-            href="/in"
-            className={`${campus ? "hidden sm:inline" : ""} shrink-0 text-xs font-medium text-[#E8262B] hover:underline`}
-          >
-            Browse India campuses →
-          </Link>
         )}
       </div>
 
-      {waiting ? (
-        <FeedSkeleton />
-      ) : campus && tab === "campus" ? (
+      {tab === "campus" ? (
         <>
-          <PostComposer
-            campusId={campus.campusId}
-            campusName={campus.campusName}
+          {member && (
+            <PostComposer
+              campusId={member.campusId}
+              campusName={member.campusName}
+              campusSlug={member.campusSlug}
+              showTags
+            />
+          )}
+          <FeedClient
+            key="campus"
+            scope="campus"
             campusSlug={campus.campusSlug}
+            {...initial("campus")}
           />
-          <FeedClient key="campus" scope="campus" campusSlug={campus.campusSlug} />
         </>
       ) : (
-        <FeedClient
-          key="global"
-          initialPosts={initialPosts}
-          initialCursor={initialCursor}
-          scope="global"
-        />
+        <FeedClient key="global" scope="global" {...initial("global")} />
       )}
     </section>
   );

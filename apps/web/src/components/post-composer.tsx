@@ -1,11 +1,25 @@
 "use client";
 
-import { compressImageInWorker, uploadBlobWithRetry } from "@bbhub/media";
+import type { ModuleKey } from "@bbhub/config";
+import type { PostCardDto } from "@bbhub/contracts";
 import { Button } from "@bbhub/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FiBarChart2, FiImage, FiSend, FiX } from "react-icons/fi";
+import { FiBarChart2, FiSend } from "react-icons/fi";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "./auth-context";
+
+/** Topic tags for the /home composer. The tag leads the post text; some also file it under a module. */
+const TAGS = [
+  { label: "#mess", moduleKey: "mess" },
+  { label: "#hostel" },
+  { label: "#academics" },
+  { label: "#9pm-drop", moduleKey: "drop", kind: "drop_answer" },
+] as const satisfies readonly {
+  label: string;
+  moduleKey?: ModuleKey;
+  kind?: "drop_answer";
+}[];
+type Tag = (typeof TAGS)[number];
 
 type Props = {
   campusId: string;
@@ -14,14 +28,8 @@ type Props = {
   defaultModuleKey?: string;
   defaultKind?: "text" | "issue" | "drop_answer";
   onPosted?: () => void;
-};
-
-type UploadedPhoto = {
-  uploadId: string;
-  previewUrl: string;
-  progress: number;
-  uploading: boolean;
-  controller: AbortController;
+  /** Show the #mess / #hostel / #academics / #9pm-drop tag chips. */
+  showTags?: boolean;
 };
 
 export function PostComposer({
@@ -31,6 +39,7 @@ export function PostComposer({
   defaultModuleKey,
   defaultKind = "text",
   onPosted,
+  showTags = false,
 }: Props) {
   const { me, openJoinModal } = useAuth();
   const draftKey = `bbhub_draft_${campusId}`;
@@ -39,8 +48,8 @@ export function PostComposer({
   const [body, setBody] = useState("");
   const [asHandle, setAsHandle] = useState(false);
   const [showPoll, setShowPoll] = useState(false);
+  const [tag, setTag] = useState<Tag | null>(null);
   const [pollOptions, setPollOptions] = useState(["", ""]);
-  const [photos, setPhotos] = useState<UploadedPhoto[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -75,35 +84,43 @@ export function PostComposer({
     setSubmitting(true);
     try {
       const validPoll = showPoll ? pollOptions.map((o) => o.trim()).filter(Boolean) : undefined;
-      const kind =
-        validPoll && validPoll.length >= 2 ? "poll" : photos.length > 0 ? "image" : defaultKind;
+      const tagKind = tag && "kind" in tag ? tag.kind : undefined;
+      const tagModule = tag && "moduleKey" in tag ? tag.moduleKey : undefined;
+      const kind = validPoll && validPoll.length >= 2 ? "poll" : (tagKind ?? defaultKind);
+      const text = bodyRef.current.trim();
+      const postBody =
+        tag && !text.toLowerCase().startsWith(tag.label) ? `${tag.label} ${text}` : text;
 
-      const res = await apiFetch<{ ok: boolean; status: string }>("/posts", {
-        method: "POST",
-        body: JSON.stringify({
-          campusId,
-          kind,
-          moduleKey: defaultModuleKey ?? null,
-          asHandle,
-          title: title.trim() || null,
-          body: bodyRef.current.trim(),
-          mediaIds: photos.filter((p) => !p.uploading).map((p) => p.uploadId),
-          pollOptions: validPoll && validPoll.length >= 2 ? validPoll : undefined,
-          idempotencyKey: `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-        }),
-      });
+      const res = await apiFetch<{ ok: boolean; status: string; post: PostCardDto | null }>(
+        "/posts",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            campusId,
+            kind,
+            moduleKey: tagModule ?? defaultModuleKey ?? null,
+            asHandle,
+            title: title.trim() || null,
+            body: postBody,
+            mediaIds: [],
+            pollOptions: validPoll && validPoll.length >= 2 ? validPoll : undefined,
+            idempotencyKey: `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+          }),
+        },
+      );
 
       setTitle("");
       setBody("");
-      setPhotos([]);
       setShowPoll(false);
       setPollOptions(["", ""]);
+      setTag(null);
       localStorage.removeItem(draftKey);
       localStorage.removeItem(pendingActionKey);
       setNotice(
         res.status === "held" ? "Post held for quick safety review." : "Posted to the bench!",
       );
-      window.dispatchEvent(new CustomEvent("bbhub:post-created"));
+      // Feeds on the page add the new post at once, without refetching.
+      window.dispatchEvent(new CustomEvent("bbhub:post-created", { detail: res.post }));
       onPosted?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to post.");
@@ -118,9 +135,9 @@ export function PostComposer({
     draftKey,
     onPosted,
     pendingActionKey,
-    photos,
     pollOptions,
     showPoll,
+    tag,
     title,
   ]);
 
@@ -136,65 +153,6 @@ export function PostComposer({
     window.addEventListener("bbhub:verified", onVerified);
     return () => window.removeEventListener("bbhub:verified", onVerified);
   }, [pendingActionKey, submitPost]);
-
-  async function handlePickPhotos(files: FileList | null) {
-    if (!files || files.length === 0) return;
-    if (!me?.authenticated) {
-      openJoinModal({ campusId, campusName, campusSlug });
-      return;
-    }
-
-    const picked = Array.from(files).slice(0, 4 - photos.length);
-    for (const file of picked) {
-      const previewUrl = URL.createObjectURL(file);
-      const controller = new AbortController();
-      try {
-        const compressed = await compressImageInWorker(file);
-        const { slots } = await apiFetch<{
-          slots: Array<{ uploadId: string; putUrl: string }>;
-        }>("/media/uploads", {
-          method: "POST",
-          body: JSON.stringify({
-            files: [{ contentType: "image/webp", bytes: compressed.bytes }],
-          }),
-        });
-        const slot = slots[0];
-        if (!slot) throw new Error("No upload slot returned");
-
-        setPhotos((prev) => [
-          ...prev,
-          {
-            uploadId: slot.uploadId,
-            previewUrl,
-            progress: 0,
-            uploading: true,
-            controller,
-          },
-        ]);
-
-        await uploadBlobWithRetry({
-          url: slot.putUrl,
-          blob: compressed.blob,
-          signal: controller.signal,
-          onProgress: (pct) => {
-            setPhotos((prev) =>
-              prev.map((p) => (p.uploadId === slot.uploadId ? { ...p, progress: pct } : p)),
-            );
-          },
-        });
-
-        setPhotos((prev) =>
-          prev.map((p) =>
-            p.uploadId === slot.uploadId ? { ...p, uploading: false, progress: 100 } : p,
-          ),
-        );
-      } catch (err) {
-        if (!(err instanceof DOMException && err.name === "AbortError")) {
-          setError(err instanceof Error ? err.message : "Image upload failed.");
-        }
-      }
-    }
-  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -247,34 +205,6 @@ export function PostComposer({
         className="w-full rounded-lg border border-[#e7e7e5] bg-[#f6f6f4] p-3 text-sm text-[#0d0d0d] placeholder:text-[#6f6f6f] focus:border-[#E8262B] focus:bg-white focus:outline-none"
       />
 
-      {photos.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {photos.map((p) => (
-            <div
-              key={p.uploadId}
-              className="relative size-20 overflow-hidden rounded-lg border border-[#e7e7e5]"
-            >
-              <img src={p.previewUrl} alt="" className="size-full object-cover" />
-              {p.uploading && (
-                <div className="absolute inset-x-0 bottom-0 bg-black/70 py-0.5 text-center font-mono text-[10px] text-white">
-                  {p.progress}%
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  p.controller.abort();
-                  setPhotos((prev) => prev.filter((x) => x.uploadId !== p.uploadId));
-                }}
-                className="absolute top-1 right-1 rounded-full bg-black/70 p-0.5 text-white"
-              >
-                <FiX className="size-3" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
       {showPoll && (
         <div className="mt-3 space-y-2 rounded-lg border border-[#e7e7e5] bg-[#f6f6f4] p-3">
           {pollOptions.map((opt, idx) => (
@@ -302,17 +232,7 @@ export function PostComposer({
       )}
 
       <div className="mt-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e7e7e5] px-2.5 py-1.5 text-xs text-[#6f6f6f] hover:border-[#0d0d0d] hover:text-[#0d0d0d]">
-            <FiImage className="size-3.5" /> Photo
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onChange={(e) => handlePickPhotos(e.target.files)}
-            />
-          </label>
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowPoll((v) => !v)}
@@ -324,9 +244,28 @@ export function PostComposer({
           >
             <FiBarChart2 className="size-3.5" /> Poll
           </button>
+          {showTags && (
+            <div role="group" aria-label="Topic" className="flex flex-wrap items-center gap-1.5">
+              {TAGS.map((t) => (
+                <button
+                  key={t.label}
+                  type="button"
+                  aria-pressed={tag?.label === t.label}
+                  onClick={() => setTag((current) => (current?.label === t.label ? null : t))}
+                  className={`rounded-full border px-2.5 py-1 font-mono text-xs transition-colors ${
+                    tag?.label === t.label
+                      ? "border-[#E8262B] bg-red-50 text-[#E8262B]"
+                      : "border-[#e7e7e5] text-[#6f6f6f] hover:border-[#0d0d0d] hover:text-[#0d0d0d]"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <Button type="submit" size="sm" disabled={submitting || photos.some((p) => p.uploading)}>
+        <Button type="submit" size="sm" disabled={submitting}>
           <FiSend className="size-3.5" />
           {me?.authenticated ? (submitting ? "Posting..." : "Post") : "Verify & Post"}
         </Button>

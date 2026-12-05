@@ -147,8 +147,7 @@
       padding: 90px 0 100px;
     }
     .bust {
-      /* White edge so the red dots stand out against the picture. */
-      filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px #fff) drop-shadow(0 0 10px #fff);
+      /* The white edge around the dots is drawn in the canvas itself (dot-field.tsx). */
       width: 100%;
       aspect-ratio: 1;
     }
@@ -880,6 +879,1315 @@
       .top-action .btn {
         display: none;
       }
+    }
+  }
+  /* Landing polish (2026-12-03): full first screen, corner card, glass on the red page. */
+  .landing {
+    /* Same glass as the hero card, tuned for the red page. */
+    --red-glass: linear-gradient(
+      135deg,
+      rgb(255 255 255 / 0.24),
+      rgb(255 255 255 / 0.07) 60%,
+      rgb(255 255 255 / 0.16)
+    );
+
+    /* The temple fills the whole first screen, under the top bar. */
+    .hero:has(.temple) {
+      min-height: calc(100svh - 76px);
+      padding: 72px 0 64px;
+      align-items: end;
+    }
+    .hero .peek {
+      align-self: center;
+    }
+    /* The glass card sits in the bottom-right corner. */
+    .hero .stage {
+      justify-self: end;
+    }
+    .posts li:nth-child(3) {
+      top: -82px;
+      right: auto;
+      bottom: auto;
+      left: -24px;
+    }
+
+    /* Each line of the red page is a glass card that lifts on hover. */
+    .band {
+      grid-template-rows: 1fr auto;
+    }
+    /* The two lines of the red page: plain type, written in word by word (creed.tsx). */
+    .creed {
+      gap: clamp(26px, 5svh, 48px);
+    }
+    .creed li {
+      animation: none;
+    }
+    .creed .creed-no {
+      display: block;
+      margin-bottom: 10px;
+      color: rgb(255 255 255 / 0.7);
+    }
+    .creed strong {
+      font-size: clamp(2.4rem, min(5.6vw, 10.5svh), 5.6rem);
+    }
+    /* White first, black last: the two inks of the site on its one red. */
+    .creed .lead {
+      --ink: #fff;
+      color: #fff;
+    }
+    .creed .tail {
+      --ink: #000;
+      color: #000;
+    }
+    .creed .means {
+      max-width: 44ch;
+      margin-top: 14px;
+      color: rgb(0 0 0 / 0.78);
+      font-size: 1.05rem;
+      font-weight: 500;
+      line-height: 1.45;
+    }
+    .creed .means {
+      --ink: rgb(0 0 0 / 0.78);
+    }
+    .creed .w {
+      display: inline-block;
+      max-width: none;
+      margin: 0;
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+    }
+    .creed .lead,
+    .creed .tail {
+      color: var(--ink);
+    }
+    /* Words wait hidden until their line scrolls into view (creed.tsx sets data-write). */
+    .creed[data-ready] li:not([data-write]) .w {
+      opacity: 0;
+    }
+    /* Then each word fades up, one after another. Under 1s per line. */
+    .creed li[data-write] .w {
+      animation: word-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+      animation-delay: calc(var(--i) * 34ms);
+    }
+    /* Hover: the line slides a little to the right and its number and small text darken. */
+    .creed li {
+      transition: translate 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .creed li:hover {
+      translate: 8px 0;
+    }
+    .creed .creed-no,
+    .creed .means {
+      transition: color 0.4s;
+    }
+    .creed li:hover .creed-no {
+      color: #000;
+    }
+    .creed li:hover .means {
+      color: #000;
+    }
+
+    /* "Inside the bench": the features as glass pills across the bottom of the red page. */
+    .band-feats {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 18px;
+      padding-top: 20px;
+      border-top: 1px solid rgb(255 255 255 / 0.3);
+    }
+    .band-feats .mono {
+      color: rgb(255 255 255 / 0.85);
+    }
+    .band-feats ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .band-feats li {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 14px 6px 6px;
+      border: 1px solid rgb(255 255 255 / 0.4);
+      border-radius: 999px;
+      background: var(--red-glass);
+      backdrop-filter: blur(10px);
+      font-size: 0.86rem;
+      font-weight: 600;
+      transition:
+        translate 0.3s,
+        background 0.3s,
+        border-color 0.3s;
+    }
+    .band-feats li:hover {
+      translate: 0 -2px;
+      border-color: rgb(255 255 255 / 0.8);
+      background: rgb(255 255 255 / 0.26);
+    }
+    .band-feats .bbh-icon {
+      width: 26px;
+      height: 26px;
+      padding: 3px;
+      border-radius: 999px;
+      background: #fff;
+    }
+
+    /* The 9 PM drop card pops up once, when the first drop lands on the mask. */
+    .band-art {
+      position: relative;
+    }
+    /* Same glass card as the hero's example comments. */
+    .drop-card {
+      position: absolute;
+      bottom: -4%;
+      left: 50%;
+      display: flex;
+      gap: 10px;
+      width: min(290px, 84%);
+      padding: 14px 16px;
+      border: 1px solid rgb(255 255 255 / 0.75);
+      border-radius: 16px;
+      background: rgb(255 255 255 / 0.62);
+      backdrop-filter: blur(16px) saturate(1.7);
+      box-shadow: 0 18px 44px -18px rgb(0 0 0 / 0.55);
+      color: var(--foreground);
+      font-size: 0.85rem;
+      line-height: 1.4;
+      opacity: 0;
+      translate: -50% 14px;
+      rotate: -2deg;
+      scale: 0.92;
+      pointer-events: none;
+      transition:
+        opacity 0.6s ease,
+        translate 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+        scale 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .band-art[data-drop="on"] .drop-card {
+      opacity: 1;
+      translate: -50% 0;
+      scale: 1;
+    }
+    .drop-card b {
+      display: block;
+      color: var(--brand);
+    }
+    .drop-card .bbh-icon {
+      width: 30px;
+      height: 30px;
+      flex: none;
+    }
+
+    /* Inside the Bench: a black control-panel board with bracketed cards and red pixel numbers. */
+    .bench-panel {
+      position: relative;
+      overflow: hidden;
+      padding: 22px clamp(16px, 3vw, 36px) clamp(20px, 3vw, 36px);
+      border-radius: 24px;
+      color: #fff;
+      background:
+        linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px) 0 0 / 100% 32px,
+        linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px) 0 0 / 32px 100%,
+        #000;
+    }
+    .bench-bar {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgb(255 255 255 / 0.12);
+      color: rgb(255 255 255 / 0.5);
+      font-size: 0.62rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .bench-bar > span:first-child {
+      color: #fff;
+    }
+    .bench-crumbs b {
+      color: #fff;
+      font-weight: 500;
+    }
+    .bench-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-left: auto;
+    }
+    .bench-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 28px;
+      margin-top: 26px;
+    }
+    .bench-head h2 {
+      color: #fff;
+      font:
+        800 clamp(2.4rem, 5.4vw, 4.6rem) / 1 var(--font-inter-tight),
+        sans-serif;
+      letter-spacing: -0.045em;
+    }
+    .bench-stamp {
+      padding: 6px 12px;
+      border: 3px solid var(--brand);
+      border-radius: 8px;
+      outline: 1px solid var(--brand);
+      outline-offset: 3px;
+      color: var(--brand);
+      font:
+        800 clamp(0.9rem, 1.6vw, 1.25rem) / 1 var(--font-inter-tight),
+        sans-serif;
+      letter-spacing: 0.02em;
+      text-align: center;
+      text-transform: uppercase;
+      rotate: -7deg;
+    }
+    .bench-sub {
+      margin: 16px 0 28px;
+      color: rgb(255 255 255 / 0.5);
+      font-size: 0.7rem;
+      letter-spacing: 0.04em;
+    }
+    .bench .card {
+      position: relative;
+      gap: 10px;
+      overflow: visible;
+      padding: 18px 18px 16px;
+      border-color: rgb(255 255 255 / 0.16);
+      border-radius: 12px;
+      background: #0a0a0a;
+      transition:
+        border-color 0.3s,
+        background-color 0.3s,
+        translate 0.3s;
+    }
+    .bench .card:hover {
+      translate: 0 -4px;
+      border-color: var(--brand);
+      box-shadow: none;
+      background: #111;
+    }
+    /* Viewfinder corners, drawn just inside each card. */
+    .bench .card::before,
+    .bench .card::after,
+    .bench .brk::before,
+    .bench .brk::after {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border: 0 solid rgb(255 255 255 / 0.45);
+      content: "";
+      transition: border-color 0.3s;
+    }
+    .bench .card::before {
+      top: 6px;
+      left: 6px;
+      border-top-width: 1px;
+      border-left-width: 1px;
+    }
+    .bench .card::after {
+      top: 6px;
+      right: 6px;
+      border-top-width: 1px;
+      border-right-width: 1px;
+    }
+    .bench .brk::before {
+      bottom: 6px;
+      left: 6px;
+      border-bottom-width: 1px;
+      border-left-width: 1px;
+    }
+    .bench .brk::after {
+      right: 6px;
+      bottom: 6px;
+      border-right-width: 1px;
+      border-bottom-width: 1px;
+    }
+    .bench .card:hover::before,
+    .bench .card:hover::after,
+    .bench .card:hover .brk::before,
+    .bench .card:hover .brk::after {
+      border-color: var(--brand);
+    }
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 64px;
+    }
+    .bench-no {
+      color: var(--brand);
+      font:
+        700 3.2rem / 1 var(--font-pixelify),
+        monospace;
+    }
+    .bench .card .bbh-icon {
+      width: 60px;
+      height: 60px;
+      stroke: rgb(255 255 255 / 0.85);
+      transition: rotate 0.4s;
+    }
+    .bench .card:hover .bbh-icon {
+      rotate: -6deg;
+    }
+    .bench .bbh-icon__fill {
+      fill: #000;
+    }
+    .bench .bbh-icon__red {
+      stroke: rgb(255 255 255 / 0.85);
+    }
+    .bench .card h3 {
+      margin-top: auto;
+      color: #fff;
+      font-size: clamp(1.3rem, 1.9vw, 1.65rem);
+      font-weight: 800;
+      line-height: 1.02;
+      letter-spacing: -0.02em;
+      text-transform: uppercase;
+    }
+    .bench .card p {
+      color: rgb(255 255 255 / 0.55);
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+    .card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .bench .meta {
+      margin: 0;
+    }
+    .bench .meta li {
+      border-color: rgb(255 255 255 / 0.18);
+      color: rgb(255 255 255 / 0.5);
+    }
+    .bench-pill {
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: #fff;
+      color: #000;
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    /* The lead card, the 9 PM drop: a white ticket among the dark ones. */
+    .bench .card-lead {
+      border-color: #fff;
+      background: #f4f4f2;
+      color: #000;
+    }
+    .bench .card-lead:hover {
+      background: #fff;
+    }
+    .bench .card-lead::before,
+    .bench .card-lead::after,
+    .bench .card-lead .brk::before,
+    .bench .card-lead .brk::after {
+      border-color: rgb(0 0 0 / 0.4);
+    }
+    .bench .card-lead h3 {
+      color: #000;
+    }
+    .bench .card-lead p {
+      color: #444;
+    }
+    .bench .card-lead .meta li {
+      border-color: rgb(0 0 0 / 0.2);
+      color: #555;
+    }
+    .bench .card-lead .bench-pill {
+      background: #000;
+      color: #fff;
+    }
+    .bench-ticket {
+      position: relative;
+      padding: 7px 12px 7px 26px;
+      border: 1.5px solid #000;
+      border-radius: 6px;
+      background:
+        repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 3px) 8px 50% / 10px 60%
+          no-repeat,
+        var(--brand);
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      rotate: 4deg;
+      transition: rotate 0.4s;
+    }
+    .bench .card-lead:hover .bench-ticket {
+      rotate: -2deg;
+    }
+    @media (max-width: 640px) {
+      .bench-crumbs {
+        display: none;
+      }
+      .bench-panel {
+        border-radius: 18px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .bench-live i {
+        animation: none;
+      }
+    }
+
+    /* How it works: the 9 PM drop and the vault on the same black board as Inside the Bench. */
+    .board .feat {
+      gap: clamp(24px, 4vw, 48px);
+      padding: 34px 0;
+      border-top-color: rgb(255 255 255 / 0.12);
+    }
+    .board .feat:first-of-type {
+      border-top: 0;
+    }
+    .board .feat:last-child {
+      padding-bottom: 8px;
+    }
+    .board .screen {
+      position: relative;
+      overflow: hidden;
+      min-height: 300px;
+      border: 1px solid rgb(255 255 255 / 0.16);
+      border-radius: 12px;
+      background:
+        radial-gradient(circle, rgb(255 255 255 / 0.14) 1px, transparent 1.5px) 0 0 / 14px 14px,
+        #0a0a0a;
+      transition: border-color 0.3s;
+    }
+    .board .feat:hover .screen {
+      border-color: var(--brand);
+    }
+    /* The bracket layer covers the whole screen, so its corners sit at the bottom even while
+       the scroll animation moves it. */
+    .board .screen .brk {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .board .screen::before,
+    .board .screen::after,
+    .board .screen .brk::before,
+    .board .screen .brk::after {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border: 0 solid rgb(255 255 255 / 0.5);
+      content: "";
+      transition: border-color 0.3s;
+    }
+    .board .screen::before {
+      top: 8px;
+      left: 8px;
+      border-top-width: 1px;
+      border-left-width: 1px;
+    }
+    .board .screen::after {
+      top: 8px;
+      right: 8px;
+      border-top-width: 1px;
+      border-right-width: 1px;
+    }
+    .board .screen .brk::before {
+      bottom: 8px;
+      left: 8px;
+      border-bottom-width: 1px;
+      border-left-width: 1px;
+    }
+    .board .screen .brk::after {
+      right: 8px;
+      bottom: 8px;
+      border-right-width: 1px;
+      border-bottom-width: 1px;
+    }
+    .board .feat:hover .screen::before,
+    .board .feat:hover .screen::after,
+    .board .feat:hover .screen .brk::before,
+    .board .feat:hover .screen .brk::after {
+      border-color: var(--brand);
+    }
+    .screen-no {
+      position: absolute;
+      top: 18px;
+      left: 22px;
+      color: var(--brand);
+      font:
+        700 3.2rem / 1 var(--font-pixelify),
+        monospace;
+    }
+    .board .screen .bbh-icon {
+      stroke: rgb(255 255 255 / 0.9);
+      transition: rotate 0.4s;
+    }
+    .board .feat:hover .screen .bbh-icon {
+      rotate: -6deg;
+    }
+    .board .bbh-icon__fill {
+      fill: #0a0a0a;
+    }
+    .board .bbh-icon__red {
+      stroke: rgb(255 255 255 / 0.9);
+    }
+    /* The countdown as a red pixel clock. */
+    .board .bbh-countdown {
+      padding: 12px 22px 10px;
+      border: 1px solid rgb(255 255 255 / 0.18);
+      background: #000;
+    }
+    .board .bbh-countdown__label {
+      color: rgb(255 255 255 / 0.55);
+    }
+    .board .bbh-countdown__time {
+      color: var(--brand);
+      font:
+        700 3rem / 1.1 var(--font-pixelify),
+        monospace;
+      letter-spacing: 0.02em;
+    }
+    /* The vault: your email blacked out, a token, then the alias people see. */
+    .vault-card {
+      display: grid;
+      gap: 8px;
+      padding: 14px 18px;
+      border: 1px solid rgb(255 255 255 / 0.18);
+      border-radius: 10px;
+      background: #000;
+      color: rgb(255 255 255 / 0.5);
+      font-size: 0.68rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .vault-card span {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+    }
+    .vault-card b {
+      color: #fff;
+      font-weight: 500;
+      text-transform: none;
+    }
+    .vault-card .redact {
+      border-radius: 2px;
+      background: #fff;
+      transition:
+        background-color 0.4s,
+        color 0.4s;
+    }
+    .board .feat:hover .vault-card .redact {
+      background: transparent;
+      color: rgb(255 255 255 / 0.35);
+      text-decoration: line-through;
+    }
+    .vault-card .alias {
+      color: var(--brand);
+      font-weight: 700;
+    }
+    .board .fhead {
+      color: rgb(255 255 255 / 0.5);
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .board .feat h3 {
+      color: #fff;
+      font-size: clamp(2rem, 3.4vw, 3rem);
+      font-weight: 800;
+      letter-spacing: -0.04em;
+    }
+    .board .facts {
+      border-top-color: rgb(255 255 255 / 0.14);
+    }
+    .board .facts li {
+      grid-template-columns: 52px 1fr;
+      border-bottom-color: rgb(255 255 255 / 0.14);
+      color: rgb(255 255 255 / 0.75);
+      transition:
+        color 0.25s,
+        translate 0.25s;
+    }
+    .board .facts li span {
+      font:
+        700 1.05rem / 1 var(--font-pixelify),
+        monospace;
+    }
+    .board .facts li:hover {
+      translate: 6px 0;
+      color: #fff;
+    }
+    /* How it works fills the window, over the back-bench room illustration. */
+    .board .bench-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      /* At least the picture's own 2:1 shape, so the whole room shows edge to edge. */
+      min-height: 50vw;
+      margin-inline: calc(50% - 50vw);
+      padding: 28px max(20px, calc(50vw - 690px)) 40px;
+      border-radius: 0;
+      background:
+        linear-gradient(
+          90deg,
+          rgb(0 0 0 / 0.38),
+          rgb(0 0 0 / 0.18) 40%,
+          rgb(0 0 0 / 0.62) 55%,
+          rgb(0 0 0 / 0.7)
+        ),
+        linear-gradient(rgb(0 0 0 / 0.3), transparent 18%, transparent 85%, rgb(0 0 0 / 0.35)),
+        url("/bench-room.webp") center / cover no-repeat,
+        #000;
+    }
+    /* Upright screens: the whole picture as a banner on top, fading into black under the cards. */
+    @media (max-width: 900px) and (orientation: portrait) {
+      .board .bench-panel {
+        min-height: 0;
+        padding-top: calc(50vw + 12px);
+        background:
+          linear-gradient(transparent calc(50vw - 70px), #000 50vw),
+          linear-gradient(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.15)) top / 100% 50vw no-repeat,
+          url("/bench-room.webp") top / 100% auto no-repeat,
+          #000;
+      }
+    }
+    .board .screen {
+      background:
+        radial-gradient(circle, rgb(255 255 255 / 0.12) 1px, transparent 1.5px) 0 0 / 14px 14px,
+        rgb(0 0 0 / 0.45);
+      backdrop-filter: blur(6px);
+    }
+    .board .facts li {
+      color: rgb(255 255 255 / 0.85);
+    }
+
+    /* No gaps between the four pages: hero, red page, Inside the Bench, How it works. */
+    .band {
+      margin-top: 0;
+    }
+    #inside.section,
+    .board.section {
+      padding-top: 0;
+    }
+    #inside .bench-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: calc(100svh - 76px);
+      margin-inline: calc(50% - 50vw);
+      padding: 28px max(20px, calc(50vw - 690px)) 48px;
+      border-radius: 0;
+    }
+    /* The student-run note: a small glass card like the hero card, under the logo. */
+    .law-card {
+      position: absolute;
+      z-index: 2;
+      padding: 12px 22px;
+      border: 1px solid rgb(255 255 255 / 0.65);
+      border-radius: 16px;
+      background: linear-gradient(
+        135deg,
+        rgb(255 255 255 / 0.55),
+        rgb(255 255 255 / 0.2) 55%,
+        rgb(255 255 255 / 0.4)
+      );
+      backdrop-filter: blur(14px) saturate(1.8);
+      box-shadow:
+        inset 0 1px 1px #fff,
+        inset 0 -1px 1px rgb(255 255 255 / 0.5),
+        0 24px 50px -26px rgb(0 0 0 / 0.5);
+      color: #111;
+      font-size: 0.86rem;
+      font-weight: 500;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .law-card b {
+      color: var(--brand);
+      font-weight: 800;
+    }
+
+    /* Wide screens: the BB / HUB / mask logo big in the centre, the card small in the
+       bottom-right corner and the three example comments in the corners around it. */
+    @media (min-width: 1101px) {
+      .hero .peek {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: min(66svh, 46vw);
+        max-width: none;
+        margin: 0;
+        translate: -50% -55%;
+      }
+      /* Static and unanimated, so the card and comments place themselves against the hero
+         (a transform on .stage would make it their containing block instead). */
+      .hero .stage {
+        position: static;
+        animation: none;
+      }
+      .hero .hero-copy {
+        position: absolute;
+        right: 0;
+        bottom: 40px;
+        width: 340px;
+        padding: 20px 22px;
+        border-radius: 20px;
+      }
+      .hero .eyebrow {
+        padding: 5px 10px;
+        font-size: 0.56rem;
+      }
+      .hero h1 {
+        margin-top: 12px;
+        font-size: 1.9rem;
+      }
+      .hero .lede {
+        margin-top: 10px;
+        font-size: 0.8rem;
+      }
+      .hero .btns {
+        margin-top: 14px;
+      }
+      .hero .btns .btn {
+        padding-block: 9px;
+        border-radius: 10px;
+        font-size: 0.8rem;
+      }
+      .posts li {
+        width: 220px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        font-size: 0.74rem;
+      }
+      .posts li .bbh-icon {
+        width: 24px;
+        height: 24px;
+      }
+      .posts li:nth-child(1) {
+        top: 15%;
+        right: 2%;
+        bottom: auto;
+        left: auto;
+      }
+      .posts li:nth-child(2) {
+        top: 20%;
+        right: auto;
+        bottom: auto;
+        left: 1%;
+      }
+      .posts li:nth-child(3) {
+        top: auto;
+        right: auto;
+        bottom: 13%;
+        left: 4%;
+      }
+      /* The sneak-peek label: bottom centre, under the logo. */
+      .hero .tag {
+        bottom: 34px;
+        left: 50%;
+        translate: -50% 0;
+        padding: 8px 16px;
+        border-radius: 8px;
+        font-size: 0.74rem;
+        white-space: nowrap;
+      }
+      .hero .law-card {
+        bottom: 84px;
+        left: 50%;
+        translate: -50% 0;
+      }
+    }
+    /* Phones and tablets: the same layout as wide screens, scaled down. Logo in the centre,
+       a compact card at the bottom and two small comments in the top corners. */
+    @media (max-width: 1100px) {
+      .hero:has(.temple) {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        min-height: calc(100svh - 76px);
+        padding: 20px 0 22px;
+      }
+      .hero:has(.temple) {
+        --peek-y: 40%;
+      }
+      .hero .peek {
+        position: absolute;
+        top: var(--peek-y);
+        left: 50%;
+        width: min(80vw, 48svh);
+        max-width: none;
+        margin: 0;
+        translate: -50% -50%;
+        animation: none;
+      }
+      .hero .stage {
+        position: static;
+        max-width: none;
+        animation: none;
+      }
+      .hero .hero-copy {
+        position: relative;
+        width: min(100%, 420px);
+        margin-left: auto;
+        padding: 16px 16px 14px;
+        border-radius: 18px;
+      }
+      .hero .eyebrow {
+        padding: 4px 9px;
+        font-size: 0.52rem;
+      }
+      .hero h1 {
+        margin-top: 10px;
+        font-size: 1.55rem;
+      }
+      .hero .lede {
+        margin-top: 8px;
+        font-size: 0.78rem;
+        line-height: 1.5;
+      }
+      .hero .btns {
+        flex-wrap: nowrap;
+        margin-top: 12px;
+      }
+      .hero .btns .btn {
+        padding: 9px 8px;
+        border-radius: 10px;
+        font-size: 0.78rem;
+      }
+      .hero .posts {
+        display: block;
+        margin: 0;
+      }
+      .hero .posts li {
+        position: absolute;
+        width: min(44vw, 230px);
+        padding: 8px 10px;
+        gap: 7px;
+        border-radius: 12px;
+        font-size: 0.64rem;
+        line-height: 1.35;
+      }
+      .hero .posts li .bbh-icon {
+        width: 18px;
+        height: 18px;
+      }
+      .hero .posts li:nth-child(1) {
+        top: 2%;
+        right: 0;
+        bottom: auto;
+        left: auto;
+      }
+      .hero .posts li:nth-child(2) {
+        top: 4%;
+        right: auto;
+        bottom: auto;
+        left: 0;
+      }
+      .hero .posts li:nth-child(3) {
+        display: none;
+      }
+      .hero .law-card {
+        top: calc(var(--peek-y) + min(40vw, 24svh) + 4px);
+        left: 50%;
+        max-width: calc(100% - 24px);
+        padding: 8px 14px;
+        border-radius: 12px;
+        font-size: 0.66rem;
+        translate: -50% 0;
+      }
+      /* The sneak-peek label: centred just under the logo. */
+      .hero .tag {
+        position: absolute;
+        top: calc(var(--peek-y) + min(40vw, 24svh) + 52px);
+        bottom: auto;
+        left: 50%;
+        margin: 0;
+        translate: -50% 0;
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 0.64rem;
+        white-space: nowrap;
+      }
+    }
+    @media (max-width: 640px) {
+      .hero:has(.temple) {
+        --peek-y: 34%;
+        min-height: calc(100svh - 64px);
+      }
+    }
+    /* Upright phones: room under the mask for the 9 PM drop card. */
+    @media (max-width: 900px) and (orientation: portrait) {
+      .band-art {
+        min-height: 230px;
+      }
+      .drop-card {
+        bottom: 0;
+        width: min(260px, 86%);
+        padding: 10px 12px;
+        font-size: 0.74rem;
+      }
+      .drop-card .bbh-icon {
+        width: 22px;
+        height: 22px;
+      }
+    }
+    @media (max-width: 1000px) {
+      .hero .stage {
+        justify-self: center;
+      }
+    }
+    @media (max-width: 640px) {
+      .hero:has(.temple) {
+        min-height: calc(100svh - 64px);
+      }
+    }
+  }
+  /* Landing refactor (2026-12-05): readable small type, one bracket style, real numbers,
+     closing call to action and a trust footer. One red (--brand), pure black. */
+  .landing {
+    --zinc-300: #d4d4d8;
+    --zinc-400: #a1a1aa;
+    --dot-grid: radial-gradient(circle, rgb(255 255 255 / 0.09) 1px, transparent 1.5px) 0 0 / 16px
+      16px;
+
+    /* Phones: the Log in button stays in the bar and never squeezes. */
+    .top-action .btn {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    @media (max-width: 640px) {
+      .top-action .btn {
+        display: inline-flex;
+      }
+      .top .logo {
+        min-width: 0;
+      }
+    }
+    .top-extra {
+      color: var(--muted);
+      font-size: 0.84rem;
+      white-space: nowrap;
+    }
+    .top-extra:hover {
+      color: var(--brand);
+    }
+    @media (max-width: 800px) {
+      .top-extra {
+        display: none;
+      }
+    }
+
+    /* Nothing under 12px. Light labels on black read as zinc-300 / zinc-400. */
+    .hero .eyebrow,
+    .tag,
+    .hero .tag,
+    .bench-bar,
+    .bench-sub,
+    .bench-ticket,
+    .meta li,
+    .bench-pill,
+    .bbh-countdown__label,
+    .fhead,
+    .board .fhead,
+    .vault-card,
+    .band-stats .mono,
+    .closer-kicker {
+      font-size: 12px;
+    }
+    .posts li,
+    .law-card {
+      font-size: max(12px, 0.86rem);
+    }
+    .bench-bar,
+    .bench-sub,
+    .bench .meta li,
+    .board .fhead,
+    .board .bbh-countdown__label,
+    .vault-card span {
+      color: var(--zinc-400);
+    }
+    .bench-crumbs b,
+    .bench-live {
+      color: var(--zinc-300);
+    }
+
+    /* Step numbers are Pixelify everywhere, like the big card numbers. */
+    .creed .creed-no,
+    .fhead span,
+    .facts li span,
+    .closer-kicker span {
+      font-family: var(--font-pixelify), monospace;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .creed .creed-no {
+      font-size: 1.05rem;
+    }
+    .fhead span,
+    .closer-kicker span {
+      margin-right: 10px;
+      color: var(--brand);
+      font-size: 1rem;
+    }
+
+    /* One bracket style: red viewfinder corners at rest, on every bracketed panel. */
+    .bench .card::before,
+    .bench .card::after,
+    .bench .brk::before,
+    .bench .brk::after,
+    .bench .card-lead::before,
+    .bench .card-lead::after,
+    .bench .card-lead .brk::before,
+    .bench .card-lead .brk::after,
+    .board .screen::before,
+    .board .screen::after,
+    .board .screen .brk::before,
+    .board .screen .brk::after {
+      border-color: var(--brand);
+    }
+    /* The hero card is already positioned (absolute on wide screens, relative below). */
+    .closer-panel {
+      position: relative;
+    }
+    .hero .hero-copy .brk,
+    .closer-panel .brk {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .hero .hero-copy::before,
+    .hero .hero-copy::after,
+    .hero .hero-copy .brk::before,
+    .hero .hero-copy .brk::after,
+    .closer-panel::before,
+    .closer-panel::after,
+    .closer-panel .brk::before,
+    .closer-panel .brk::after {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border: 0 solid var(--brand);
+      content: "";
+    }
+    .hero .hero-copy::before,
+    .closer-panel::before {
+      top: 12px;
+      left: 12px;
+      border-top-width: 1.5px;
+      border-left-width: 1.5px;
+    }
+    .hero .hero-copy::after,
+    .closer-panel::after {
+      top: 12px;
+      right: 12px;
+      border-top-width: 1.5px;
+      border-right-width: 1.5px;
+    }
+    .hero .hero-copy .brk::before,
+    .closer-panel .brk::before {
+      bottom: 12px;
+      left: 12px;
+      border-bottom-width: 1.5px;
+      border-left-width: 1.5px;
+    }
+    .hero .hero-copy .brk::after,
+    .closer-panel .brk::after {
+      right: 12px;
+      bottom: 12px;
+      border-right-width: 1.5px;
+      border-bottom-width: 1.5px;
+    }
+
+    /* Subtle dot grid on the black panels (the photo panel keeps its picture). */
+    #inside .bench-panel {
+      background: var(--dot-grid), #000;
+    }
+
+    /* A bigger hero card with a single example post beside it. */
+    @media (min-width: 1101px) {
+      .hero .hero-copy {
+        width: 480px;
+        padding: 30px 30px 28px;
+      }
+      .hero h1 {
+        font-size: 2.35rem;
+      }
+      .hero .lede {
+        font-size: 0.9rem;
+      }
+      .hero .btns .btn {
+        padding-block: 11px;
+        font-size: 0.84rem;
+      }
+    }
+    /* Two buttons that size to their labels, side by side, wrapping before they overflow. */
+    .hero .btns {
+      flex-wrap: wrap;
+    }
+    .hero .btns .btn {
+      flex: 1 1 auto;
+      padding-inline: 16px;
+      white-space: nowrap;
+    }
+    /* Phones: at 12px the student-run note needs two lines. Stack it and the sneak-peek label
+       in the flow just above the hero card, so they can't overlap it at any screen height. */
+    @media (max-width: 640px) {
+      .hero .stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .hero .hero-copy {
+        align-self: stretch;
+        width: 100%;
+      }
+      .hero .law-card,
+      .hero .tag {
+        position: relative;
+        inset: auto;
+        z-index: 3;
+        order: -1;
+        translate: none;
+      }
+      .hero .law-card {
+        width: 100%;
+        white-space: normal;
+        text-wrap: balance;
+      }
+      .hero .tag {
+        order: -2;
+      }
+    }
+
+    /* Real numbers on the red page, where the feature pills used to be. */
+    .band-stats {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 18px;
+      padding-top: 20px;
+      border-top: 1px solid rgb(255 255 255 / 0.3);
+    }
+    .band-stats .mono {
+      color: #fff;
+    }
+    .band-stats ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .band-stats li {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 8px 16px;
+      border: 1px solid rgb(255 255 255 / 0.4);
+      border-radius: 999px;
+      background: var(--red-glass);
+      backdrop-filter: blur(10px);
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .band-stats b {
+      font:
+        700 1.3rem / 1 var(--font-pixelify),
+        monospace;
+    }
+
+    /* Closing call to action, on black like the panels above it. */
+    .closer {
+      padding: 0;
+    }
+    .closer-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-inline: calc(50% - 50vw);
+      padding: clamp(56px, 9vw, 112px) 20px;
+      background: var(--dot-grid), #000;
+      color: #fff;
+      text-align: center;
+    }
+    .closer-kicker {
+      display: flex;
+      align-items: center;
+      color: var(--zinc-400);
+    }
+    .closer-panel h2 {
+      max-width: 18ch;
+      margin-top: 18px;
+      font-size: clamp(2rem, 4.4vw, 3.6rem);
+      font-weight: 800;
+      line-height: 1.04;
+      letter-spacing: -0.045em;
+      text-wrap: balance;
+    }
+    .closer-copy {
+      max-width: 46ch;
+      margin-top: 16px;
+      color: var(--zinc-300);
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+    .closer-panel .btns {
+      justify-content: center;
+      margin-top: 28px;
+    }
+    .closer-panel .btn-line {
+      border-color: rgb(255 255 255 / 0.5);
+      background: transparent;
+      color: #fff;
+    }
+    .closer-panel .btn-line:hover {
+      border-color: #fff;
+      background: #fff;
+      color: #000;
+    }
+
+    /* Student-run trust footer. */
+    footer.trust {
+      margin-top: 0;
+      margin-inline: calc(50% - 50vw);
+      padding: 22px max(20px, calc(50vw - 690px)) 26px;
+      border-top: 1px solid rgb(255 255 255 / 0.12);
+      background: #000;
+      color: var(--zinc-400);
+      font-size: 12px;
+    }
+    footer.trust b {
+      color: var(--zinc-300);
+      font-weight: 600;
+    }
+    footer.trust nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    footer.trust a {
+      border-color: rgb(255 255 255 / 0.2);
+      color: var(--zinc-300);
+      text-shadow: none;
+    }
+    footer.trust a:hover {
+      border-color: var(--brand);
+      color: #fff;
+    }
+  }
+  @keyframes word-in {
+    from {
+      opacity: 0;
+      translate: 0 0.35em;
     }
   }
   @keyframes about-rise {

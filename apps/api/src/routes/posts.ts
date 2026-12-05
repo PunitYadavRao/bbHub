@@ -1,10 +1,7 @@
-import { stat } from "node:fs/promises";
-import { join } from "node:path";
 import { threadAlias, verifyTurnstileToken } from "@bbhub/auth";
 import { CACHE_HEADERS, getTrustConfig, RANKING_CONFIG } from "@bbhub/config";
 import { createPostInputSchema } from "@bbhub/contracts";
 import { getDb, schema, uuidv7 } from "@bbhub/db";
-import { buildMediaKeyBase, buildMediaVariantKey, buildTempUploadKey } from "@bbhub/media";
 import { computeDuplicateTextHash, moderateContent } from "@bbhub/moderation";
 import { computeHotScore } from "@bbhub/ranking";
 import { zValidator } from "@hono/zod-validator";
@@ -48,12 +45,9 @@ postsRoute.post("/", requireVerified, zValidator("json", createPostInputSchema),
     return c.json({ error: `Daily post limit (${dailyLimit}) reached for your trust level.` }, 429);
   }
 
-  // Image restriction for brand new trust 0 accounts (first 24h)
-  if (input.mediaIds.length > 0 && trust.imagesAllowedAfterHours > 0) {
-    const accountAgeHours = (Date.now() - actor.createdAt.getTime()) / (1000 * 60 * 60);
-    if (accountAgeHours < trust.imagesAllowedAfterHours) {
-      return c.json({ error: "New accounts can attach images after 24 hours." }, 403);
-    }
+  // Photo uploads are turned off across the site.
+  if (input.mediaIds.length > 0 || input.kind === "image") {
+    return c.json({ error: "Photo uploads are turned off." }, 400);
   }
 
   // Link restriction for trust 0
@@ -120,7 +114,7 @@ postsRoute.post("/", requireVerified, zValidator("json", createPostInputSchema),
     title: input.title ?? null,
     body: input.body,
     pollOptions,
-    mediaCount: input.mediaIds.length,
+    mediaCount: 0,
     up: 1,
     down: 0,
     hot: initialHot,
@@ -131,53 +125,17 @@ postsRoute.post("/", requireVerified, zValidator("json", createPostInputSchema),
     createdAt,
   });
 
-  if (input.mediaIds.length > 0) {
-    const mediaBucket = c.env?.MEDIA_BUCKET;
-    const mediaQueue = c.env?.MEDIA_QUEUE;
-
-    if (mediaBucket) {
-      const checks = await Promise.all(
-        input.mediaIds.map((mediaId) => mediaBucket.head(buildTempUploadKey(mediaId))),
-      );
-      if (checks.some((obj) => obj === null)) {
-        return c.json({ error: "One or more uploaded media files were not found in R2." }, 400);
-      }
-    } else {
-      const localRoot = join(process.cwd(), ".local-uploads");
-      const nowFile = input.mediaIds.map((mediaId) =>
-        stat(join(localRoot, buildMediaVariantKey(buildMediaKeyBase(mediaId, createdAt), "1080"))),
-      );
-      try {
-        await Promise.all(nowFile);
-      } catch {
-        return c.json({ error: "One or more uploaded media files were not found." }, 400);
-      }
-    }
-
-    const mediaValues = input.mediaIds.map((mediaId) => ({
-      id: mediaId,
-      postId,
-      keyBase: buildMediaKeyBase(mediaId, createdAt),
-      width: 1080,
-      height: 1080,
-      bytes: 0,
-      status: mediaQueue ? "processing" : "ready",
-    }));
-    await db.insert(schema.postMedia).values(mediaValues);
-
-    if (mediaQueue) {
-      await Promise.all(
-        input.mediaIds.map((mediaId) => mediaQueue.send({ postId, mediaId, uploadId: mediaId })),
-      );
-    }
-  }
+  const [campusRow] = await db
+    .select({
+      countryCode: schema.campuses.countryCode,
+      slug: schema.campuses.slug,
+      name: schema.campuses.name,
+    })
+    .from(schema.campuses)
+    .where(eq(schema.campuses.id, input.campusId))
+    .limit(1);
 
   if (initialStatus === "visible") {
-    const [campusRow] = await db
-      .select({ countryCode: schema.campuses.countryCode })
-      .from(schema.campuses)
-      .where(eq(schema.campuses.id, input.campusId))
-      .limit(1);
     const countryHot = computeHotScore({
       netWeightedVotes: 1,
       distinctCommenters: 0,
@@ -199,6 +157,31 @@ postsRoute.post("/", requireVerified, zValidator("json", createPostInputSchema),
       postId,
       status: initialStatus,
       heldReasons: mod.reasons,
+      // The finished post, so the page can show it at once instead of refetching the feed.
+      post: campusRow
+        ? toPostCardDto({
+            id: postId,
+            campusId: input.campusId,
+            campusSlug: campusRow.slug,
+            campusName: campusRow.name,
+            authorId: actor.userId,
+            authorHandle: actor.handle,
+            authorRole: actor.role,
+            authorIsOfficial: false,
+            asHandle: input.asHandle && Boolean(actor.handle),
+            kind: input.kind,
+            moduleKey: input.moduleKey ?? null,
+            title: input.title ?? null,
+            body: input.body,
+            pollOptions,
+            up: 1,
+            down: 0,
+            hot: initialHot,
+            commentCount: 0,
+            status: initialStatus,
+            createdAt,
+          })
+        : null,
     },
     201,
   );
@@ -311,33 +294,70 @@ postsRoute.post(
     const actor = c.get("actor")!;
     const db = getDb();
 
-    const [post] = await db
-      .select()
+    const [found] = await db
+      .select({ campusId: schema.posts.campusId, pollOptions: schema.posts.pollOptions })
       .from(schema.posts)
       .where(and(eq(schema.posts.id, postId), eq(schema.posts.kind, "poll")))
       .limit(1);
 
-    if (!post || !post.pollOptions) {
+    if (!found || !found.pollOptions) {
       return c.json({ error: "Poll not found" }, 404);
     }
-    if (!assertCampusMember(actor, post.campusId)) {
+    if (!assertCampusMember(actor, found.campusId)) {
       return c.json({ error: "Only members of this campus can vote on this poll." }, 403);
     }
-
-    const store = getHotStore();
-    const voteKey = `poll:${postId}:${actor.userId}`;
-    if (await store.get(voteKey)) {
-      return c.json({ error: "You already voted in this poll." }, 409);
+    if (!found.pollOptions.some((opt) => opt.id === optionId)) {
+      return c.json({ error: "That option is not in this poll." }, 400);
     }
 
-    const updated = post.pollOptions.map((opt) =>
-      opt.id === optionId ? { ...opt, votes: opt.votes + 1 } : opt,
-    );
+    // One answer per person, which they can change. It is kept in the votes table as the
+    // chosen option's position (from 1), and the post row is locked so counts never race.
+    const result = await db.transaction(async (tx) => {
+      const [post] = await tx
+        .select({ pollOptions: schema.posts.pollOptions })
+        .from(schema.posts)
+        .where(eq(schema.posts.id, postId))
+        .for("update");
+      const options = post?.pollOptions;
+      if (!options) return null;
 
-    await db.update(schema.posts).set({ pollOptions: updated }).where(eq(schema.posts.id, postId));
-    await store.set(voteKey, optionId, 30 * 86400);
+      const where = and(
+        eq(schema.votes.userId, actor.userId),
+        eq(schema.votes.targetType, "poll"),
+        eq(schema.votes.targetId, postId),
+      );
+      const [prev] = await tx.select({ value: schema.votes.value }).from(schema.votes).where(where);
+      const prevId = prev ? options[prev.value - 1]?.id : undefined;
+      if (prevId === optionId) return options;
 
-    return c.json({ ok: true, pollOptions: updated });
+      const updated = options.map((opt) => {
+        if (opt.id === optionId) return { ...opt, votes: opt.votes + 1 };
+        if (opt.id === prevId) return { ...opt, votes: Math.max(0, opt.votes - 1) };
+        return opt;
+      });
+      const position = options.findIndex((opt) => opt.id === optionId) + 1;
+      await tx
+        .insert(schema.votes)
+        .values({
+          userId: actor.userId,
+          targetType: "poll",
+          targetId: postId,
+          value: position,
+          weight: 0,
+        })
+        .onConflictDoUpdate({
+          target: [schema.votes.userId, schema.votes.targetType, schema.votes.targetId],
+          set: { value: position },
+        });
+      await tx
+        .update(schema.posts)
+        .set({ pollOptions: updated })
+        .where(eq(schema.posts.id, postId));
+      return updated;
+    });
+
+    if (!result) return c.json({ error: "Poll not found" }, 404);
+    return c.json({ ok: true, pollOptions: result, myOption: optionId });
   },
 );
 

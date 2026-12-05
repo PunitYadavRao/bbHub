@@ -4,7 +4,11 @@ import {
   isBlockedPersonalOrDisposableDomain,
 } from "@bbhub/auth";
 import { CACHE_HEADERS } from "@bbhub/config";
-import { campusSearchQuerySchema, suggestCampusInputSchema } from "@bbhub/contracts";
+import {
+  type CampusStats,
+  campusSearchQuerySchema,
+  suggestCampusInputSchema,
+} from "@bbhub/contracts";
 import { getDb, schema, uuidv7 } from "@bbhub/db";
 import { ALL_MODULES } from "@bbhub/modules";
 import { zValidator } from "@hono/zod-validator";
@@ -226,6 +230,48 @@ campusesRoute.get("/:slug", async (c) => {
       modules,
     },
   });
+});
+
+/** Headline counts for a campus: verified students and posts made today. */
+campusesRoute.get("/:slug/stats", async (c) => {
+  const slug = c.req.param("slug");
+  const db = getDb();
+  const [campus] = await db
+    .select({ id: schema.campuses.id, tz: schema.campuses.tz })
+    .from(schema.campuses)
+    .where(and(eq(schema.campuses.slug, slug), ne(schema.campuses.status, "hidden")))
+    .limit(1);
+  if (!campus) return c.json({ error: "Campus not found" }, 404);
+
+  const tz = campus.tz ?? "Asia/Kolkata";
+  const [[students], [postsToday]] = await Promise.all([
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(schema.memberships)
+      .where(
+        and(
+          eq(schema.memberships.campusId, campus.id),
+          eq(schema.memberships.kind, "student"),
+          sql`${schema.memberships.expiresAt} > now()`,
+        ),
+      ),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(schema.posts)
+      .where(
+        and(
+          eq(schema.posts.campusId, campus.id),
+          eq(schema.posts.status, "visible"),
+          sql`${schema.posts.createdAt} >= (date_trunc('day', now() AT TIME ZONE ${tz}) AT TIME ZONE ${tz})`,
+        ),
+      ),
+  ]);
+
+  c.header("Cache-Control", CACHE_HEADERS.stats);
+  return c.json({
+    studentsCount: students?.n ?? 0,
+    postsTodayCount: postsToday?.n ?? 0,
+  } satisfies CampusStats);
 });
 
 /** Top 10 Today or archived snapshot */

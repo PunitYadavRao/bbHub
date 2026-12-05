@@ -9,6 +9,8 @@ const RIPPLE_SPEED = 0.55;
 const RIPPLE_WIDTH = 90;
 /** One drop, then a rest, then the next one. */
 const CYCLE_MS = 6500;
+/** The drop card starts fading this long before the next drop falls. */
+const CARD_EXIT_MS = 900;
 /** Where the drop lands on the mask, in mask units. */
 const LAND = [48, 40] as const;
 
@@ -90,6 +92,9 @@ export function DropField() {
       const clock = elapsed % CYCLE_MS;
       const first = elapsed < CYCLE_MS;
       const ring = still ? Number.POSITIVE_INFINITY : (clock - FALL_MS) * RIPPLE_SPEED;
+      // The 9 PM drop card shows from each landing until just before the next drop falls.
+      const state = still || (clock >= FALL_MS && clock < CYCLE_MS - CARD_EXIT_MS) ? "on" : "off";
+      if (art.dataset.drop !== state) art.dataset.drop = state;
 
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, width, height);
