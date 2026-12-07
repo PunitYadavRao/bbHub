@@ -23,7 +23,7 @@ import {
   RiShieldLine,
 } from "react-icons/ri";
 import { useAdmin } from "@/components/admin-context";
-import { isDataEditorOrStaff, isStaffRole } from "@/lib/api";
+import { isDataEditorOrStaff, isModeratorRole, isStaffRole } from "@/lib/api";
 import { useMobileShell } from "./mobile-shell";
 
 interface NavItem {
@@ -115,7 +115,7 @@ export function Sidebar() {
             label: "Audit Log",
             href: "/audit",
             icon: <RiFileList3Line size={16} />,
-            visible: staff,
+            visible: staff || isModeratorRole(user?.role),
           },
         ],
       },

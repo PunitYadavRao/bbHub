@@ -2,6 +2,7 @@ import { threadAlias } from "@bbhub/auth";
 import { hasAdminRole, MODERATION_CONFIG, type ModerationAction } from "@bbhub/config";
 import {
   adminModerationActionSchema,
+  adminModerationEventsQuerySchema,
   adminQueueQuerySchema,
   type ModerationTarget,
 } from "@bbhub/contracts";
@@ -338,6 +339,69 @@ adminModerationRoute.get("/overview", async (c) => {
     },
   });
 });
+
+// ---------------------------------------------------------------------------
+// Moderation events (the moderation half of the audit log)
+// ---------------------------------------------------------------------------
+
+const EVENTS_PAGE_SIZE = 50;
+
+adminModerationRoute.get(
+  "/events",
+  zValidator("query", adminModerationEventsQuerySchema),
+  async (c) => {
+    const actor = c.get("actor")!;
+    const { source, decision, page } = c.req.valid("query");
+    const scope = moderationCampusScope(actor);
+    const staff = hasAdminRole(actor.role, "staff");
+    c.header("Cache-Control", "private, no-store");
+    if (scope && scope.length === 0) {
+      return c.json({ page, pageSize: EVENTS_PAGE_SIZE, total: 0, events: [] });
+    }
+
+    const rows = (await getDb().execute(sql`
+      SELECT e.id, e.campus_id, ca.name AS campus_name, e.target_type, e.target_id, e.source,
+        e.model_name, e.model_version, e.scores, e.decision, e.reason, e.details, e.created_at,
+        a.handle AS actor_handle, (e.actor_id IS NOT NULL) AS has_actor,
+        left(coalesce(p.body, cm.body), 160) AS preview,
+        count(*) OVER ()::int AS total
+      FROM moderation_events e
+      LEFT JOIN campuses ca ON ca.id = e.campus_id
+      LEFT JOIN users a ON a.id = e.actor_id
+      LEFT JOIN posts p ON e.target_type = 'post' AND p.id = e.target_id
+      LEFT JOIN comments cm ON e.target_type = 'comment' AND cm.id = e.target_id
+      WHERE true
+        ${scope ? sql`AND e.campus_id IN ${scope}` : sql``}
+        ${source ? sql`AND e.source = ${source}` : sql``}
+        ${decision ? sql`AND e.decision = ${decision}` : sql``}
+      ORDER BY e.created_at DESC, e.id DESC
+      LIMIT ${EVENTS_PAGE_SIZE} OFFSET ${(page - 1) * EVENTS_PAGE_SIZE}
+    `)) as unknown as QueueRow[];
+
+    return c.json({
+      page,
+      pageSize: EVENTS_PAGE_SIZE,
+      total: Number(rows[0]?.total ?? 0),
+      events: rows.map((r) => ({
+        id: String(r.id),
+        campusName: (r.campus_name as string | null) ?? null,
+        targetType: String(r.target_type),
+        // Account events name the account only for staff; campus mods see that it happened.
+        targetId: r.target_type === "user" && !staff ? null : String(r.target_id),
+        preview: (r.preview as string | null) ?? null,
+        source: String(r.source),
+        decision: String(r.decision),
+        modelName: (r.model_name as string | null) ?? null,
+        modelVersion: (r.model_version as string | null) ?? null,
+        scores: (r.scores as Record<string, number> | null) ?? null,
+        reason: (r.reason as string | null) ?? null,
+        details: r.target_type === "user" && !staff ? null : (r.details ?? null),
+        actor: r.actor_handle ? `@${String(r.actor_handle)}` : r.has_actor ? "An admin" : null,
+        createdAt: iso(r.created_at),
+      })),
+    });
+  },
+);
 
 // ---------------------------------------------------------------------------
 // Item detail

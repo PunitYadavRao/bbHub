@@ -290,6 +290,32 @@ describe.skipIf(!hasTestDatabase)("admin moderation queue and actions (database)
     ).toBe(403);
   });
 
+  it("lists moderation events with filters, scoped for campus mods", async () => {
+    const away = await fx.post(otherCampus.id, author.id, "events elsewhere");
+    await act(admin, {
+      items: [{ targetType: "post", targetId: away }],
+      action: "hide",
+      reason: "Event scope test",
+    });
+    type Events = {
+      events: Array<{ targetId: string | null; source: string; actor: string | null }>;
+    };
+    const all = (await (
+      await app.request("/admin/moderation/events?source=human", { headers: admin.headers })
+    ).json()) as Events;
+    expect(all.events.every((e) => e.source === "human")).toBe(true);
+    expect(all.events.map((e) => e.targetId)).toContain(away);
+
+    const scoped = (await (
+      await app.request("/admin/moderation/events", { headers: mod.headers })
+    ).json()) as Events;
+    expect(scoped.events.map((e) => e.targetId)).not.toContain(away);
+    expect(
+      (await app.request("/admin/moderation/events", { headers: student.headers })).status,
+    ).toBe(403);
+    expect(containsAnyId(all, [author.id, student.id, ...reporters.map((r) => r.id)])).toEqual([]);
+  });
+
   it("lists acted items under Recently actioned", async () => {
     const post = await fx.post(campus.id, author.id, "actioned post");
     await act(admin, {

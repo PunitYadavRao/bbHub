@@ -432,6 +432,16 @@ export const adminUserUpdateSchema = z
   });
 export type AdminUserUpdateInput = z.infer<typeof adminUserUpdateSchema>;
 
+export const adminModerationEventsQuerySchema = z.object({
+  source: z.enum(["model", "system", "human"]).optional(),
+  decision: z
+    .string()
+    .trim()
+    .regex(/^[a-z_]{2,40}$/)
+    .optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+});
+
 export const adminUsersListQuerySchema = z.object({
   view: z.enum(["sanctioned", "team"]).default("sanctioned"),
   page: z.coerce.number().int().min(1).max(1000).default(1),
