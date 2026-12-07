@@ -1,11 +1,10 @@
 import { USER_ROLES } from "@bbhub/config";
 import {
-  adminBulkModerationSchema,
   adminCampusMergeSchema,
   adminCampusModuleToggleSchema,
   adminCampusPatchSchema,
   adminLegalRevealRequestSchema,
-  adminModerationDecisionSchema,
+  adminModerationActionSchema,
 } from "@bbhub/contracts";
 import { describe, expect, it } from "vitest";
 import {
@@ -32,10 +31,24 @@ describe("@bbhub/admin contracts & role helpers", () => {
         reason: "Enable campus mess board",
       }).success,
     ).toBe(true);
+    const item = { targetType: "post", targetId: "018f2b12-3c4d-7000-8000-000000000001" };
     expect(
-      adminModerationDecisionSchema.safeParse({
+      adminModerationActionSchema.safeParse({
+        items: [item],
         action: "remove",
         reason: "Confirmed doxxing",
+      }).success,
+    ).toBe(true);
+    expect(
+      adminModerationActionSchema.safeParse({ items: [item], action: "ban", reason: "Repeat" })
+        .success,
+    ).toBe(false);
+    expect(
+      adminModerationActionSchema.safeParse({
+        items: [item],
+        action: "ban",
+        banDays: null,
+        reason: "Permanent ban",
       }).success,
     ).toBe(true);
     expect(
@@ -45,12 +58,12 @@ describe("@bbhub/admin contracts & role helpers", () => {
       }).success,
     ).toBe(true);
     expect(
-      adminBulkModerationSchema.safeParse({
-        reportIds: ["018f2b12-3c4d-7000-8000-000000000001"],
-        action: "remove",
+      adminModerationActionSchema.safeParse({
+        items: Array.from({ length: 51 }, () => item),
+        action: "hide",
         reason: "Coordinated spam wave",
       }).success,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       adminLegalRevealRequestSchema.safeParse({
         targetType: "post",

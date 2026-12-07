@@ -109,6 +109,7 @@ export class Fixture {
       await db.delete(schema.campuses).where(inArray(schema.campuses.id, this.campusIds));
     }
     if (this.userIds.length > 0) {
+      await db.delete(schema.auditLog).where(inArray(schema.auditLog.actorId, this.userIds));
       await db.delete(schema.users).where(inArray(schema.users.id, this.userIds));
     }
   }

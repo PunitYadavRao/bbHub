@@ -1,151 +1,161 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import {
+  RiAlarmWarningLine,
   RiCheckLine,
   RiDeleteBin6Line,
-  RiEyeLine,
+  RiEyeOffLine,
   RiFlagLine,
   RiForbidLine,
-  RiPauseCircleLine,
   RiRefreshLine,
   RiSearchLine,
   RiUserUnfollowLine,
 } from "react-icons/ri";
 import { useAdmin } from "@/components/admin-context";
+import { DataTablePagination } from "@/components/data-table-pagination";
+import { ModerationActionModal } from "@/components/moderation-action-modal";
 import { useToast } from "@/components/toast";
-import { AuditActionModal, EmptyState, Modal, StatusBadge, TableSkeleton } from "@/components/ui";
+import { EmptyState, StatusBadge, TableSkeleton } from "@/components/ui";
 import {
-  type AdminReportRow,
-  type AuthorHistoryResponse,
   adminApi,
   formatDateTime,
+  MODERATION_ACTION_LABELS,
+  type ModerationActionName,
+  type ModerationActionResult,
+  type ModerationQueueItem,
+  type ModerationQueueResponse,
+  type ModerationTab,
+  REPORT_REASON_LABELS,
+  timeAgo,
 } from "@/lib/api";
 
-type ModAction = "dismiss" | "hold" | "remove" | "warn_author" | "shadowban_author" | "ban_author";
+const TABS: Array<{ key: ModerationTab; label: string }> = [
+  { key: "reported", label: "Reported" },
+  { key: "hidden", label: "Hidden" },
+  { key: "actioned", label: "Recently actioned" },
+];
 
-const ACTION_LABELS: Record<ModAction, string> = {
-  dismiss: "Dismiss",
-  hold: "Hold",
-  remove: "Remove",
-  warn_author: "Warn Author",
-  shadowban_author: "Shadowban",
-  ban_author: "Ban Author",
+const ACTION_ICONS: Record<ModerationActionName, React.ReactNode> = {
+  approve: <RiCheckLine size={13} />,
+  hide: <RiEyeOffLine size={13} />,
+  remove: <RiDeleteBin6Line size={13} />,
+  shadowban: <RiUserUnfollowLine size={13} />,
+  ban: <RiForbidLine size={13} />,
 };
+
+const ACTIONS: ModerationActionName[] = ["approve", "hide", "remove", "shadowban", "ban"];
+
+const key = (i: { targetType: string; targetId: string }) => `${i.targetType}:${i.targetId}`;
+
+function ReasonChips({ reasons }: { reasons: Record<string, number> }) {
+  const entries = Object.entries(reasons).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) return <span style={{ color: "var(--admin-text-3)" }}>—</span>;
+  return (
+    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+      {entries.map(([reason, n]) => (
+        <StatusBadge
+          key={reason}
+          dot={false}
+          variant={reason === "doxxing" || reason === "self_harm" ? "error" : "warning"}
+          label={`${REPORT_REASON_LABELS[reason] ?? reason}${n > 1 ? ` ×${n}` : ""}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function stateBadge(item: ModerationQueueItem) {
+  if (item.status === "removed") return <StatusBadge label="Removed" variant="neutral" />;
+  if (item.status === "held") return <StatusBadge label="Hidden" variant="error" />;
+  if (item.moderationStatus === "reported") return <StatusBadge label="Live" variant="warning" />;
+  return <StatusBadge label="Live" variant="success" />;
+}
 
 export default function ModerationPage() {
   const { auditReason, refreshQueues } = useAdmin();
   const toast = useToast();
 
-  const [reports, setReports] = useState<AdminReportRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [statusTab, setStatusTab] = useState<"open" | "upheld" | "dismissed" | "all">("open");
+  const [tab, setTab] = useState<ModerationTab>("reported");
+  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
-  const [historyModal, setHistoryModal] = useState<AuthorHistoryResponse | null>(null);
-  const [historyTab, setHistoryTab] = useState<"posts" | "comments">("posts");
-
-  const [pendingAction, setPendingAction] = useState<{
-    reportIds: string[];
-    action: ModAction;
-    label: string;
+  const [query, setQuery] = useState("");
+  const [data, setData] = useState<ModerationQueueResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [pending, setPending] = useState<{
+    action: ModerationActionName;
+    items: ModerationQueueItem[];
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const loadReports = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await adminApi<{ reports: AdminReportRow[] }>("/admin/reports");
-      setReports(res.reports);
+      const params = new URLSearchParams({ tab, page: String(page) });
+      if (query) params.set("q", query);
+      setData(await adminApi<ModerationQueueResponse>(`/admin/moderation/queue?${params}`));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load reports");
+      toast.error(err instanceof Error ? err.message : "Couldn't load the queue");
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [tab, page, query, toast]);
 
   useEffect(() => {
-    void loadReports();
-  }, [loadReports]);
+    void load();
+  }, [load]);
 
-  const counts = useMemo(() => {
-    const map = { open: 0, upheld: 0, dismissed: 0, all: reports.length };
-    for (const r of reports) {
-      if (r.status in map) map[r.status as keyof typeof map] += 1;
-    }
-    return map;
-  }, [reports]);
+  useEffect(() => setSelected([]), [tab, page, query]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return reports.filter((r) => {
-      if (statusTab !== "all" && r.status !== statusTab) return false;
-      if (
-        q &&
-        !r.campusName.toLowerCase().includes(q) &&
-        !r.reason.toLowerCase().includes(q) &&
-        !r.targetId.toLowerCase().includes(q) &&
-        !(r.detail ?? "").toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [reports, statusTab, search]);
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [search]);
 
-  const openFilteredIds = useMemo(
-    () => filtered.filter((r) => r.status === "open").map((r) => r.id),
-    [filtered],
-  );
+  const items = data?.items ?? [];
+  const selectedItems = items.filter((i) => selected.includes(key(i)));
+  const allSelected = items.length > 0 && items.every((i) => selected.includes(key(i)));
 
-  function toggleSelectAllOpen() {
-    const allSelected =
-      openFilteredIds.length > 0 && openFilteredIds.every((id) => selectedIds.includes(id));
-    setSelectedIds(allSelected ? [] : openFilteredIds);
-  }
-
-  async function inspectAuthor(reportId: string) {
-    try {
-      const h = await adminApi<AuthorHistoryResponse>(`/admin/reports/${reportId}/author-history`);
-      setHistoryModal(h);
-      setHistoryTab("posts");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not load author history");
-    }
-  }
-
-  async function executeModeration(reasonText: string) {
-    if (!pendingAction) return;
+  async function confirm(input: { reason: string; banDays?: number | null }) {
+    if (!pending) return;
     setSubmitting(true);
     try {
-      if (pendingAction.reportIds.length === 1) {
-        await adminApi(`/admin/reports/${pendingAction.reportIds[0]}/decide`, {
-          method: "POST",
-          body: JSON.stringify({ action: pendingAction.action, reason: reasonText }),
-        });
+      const res = await adminApi<ModerationActionResult>("/admin/moderation/actions", {
+        method: "POST",
+        body: JSON.stringify({
+          items: pending.items.map((i) => ({ targetType: i.targetType, targetId: i.targetId })),
+          action: pending.action,
+          ...input,
+        }),
+      });
+      const label = MODERATION_ACTION_LABELS[pending.action];
+      if (res.failed.length === 0) {
+        toast.success(
+          `${label}: done for ${res.processed} ${res.processed === 1 ? "item" : "items"}`,
+        );
       } else {
-        await adminApi("/admin/reports/bulk", {
-          method: "POST",
-          body: JSON.stringify({
-            reportIds: pendingAction.reportIds,
-            action: pendingAction.action,
-            reason: reasonText,
-          }),
-        });
+        toast.error(
+          `${label}: ${res.processed} done, ${res.failed.length} skipped (${res.failed[0]!.error})`,
+        );
       }
-      toast.success(
-        `Applied "${pendingAction.label}" to ${pendingAction.reportIds.length} report(s)`,
-      );
-      setSelectedIds([]);
-      setPendingAction(null);
-      await Promise.all([loadReports(), refreshQueues()]);
+      setPending(null);
+      setSelected([]);
+      await Promise.all([load(), refreshQueues()]);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Moderation action failed");
+      toast.error(err instanceof Error ? err.message : "That action failed");
     } finally {
       setSubmitting(false);
     }
   }
+
+  const counts = data?.counts;
+  const tabCount = (t: ModerationTab) =>
+    t === "reported" ? counts?.reported : t === "hidden" ? counts?.hidden : undefined;
 
   return (
     <div>
@@ -153,15 +163,35 @@ export default function ModerationPage() {
         <div>
           <h1 className="page-title">Moderation Queue</h1>
           <p className="page-sub">
-            Weighted community reports · Authors remain sealed behind opaque hashes
+            Doxxing reports first, then the most-reported. Authors show only as an opaque number.
           </p>
         </div>
-        <button type="button" className="kr-btn" onClick={() => void loadReports()}>
+        <button type="button" className="kr-btn" onClick={() => void load()}>
           <RiRefreshLine size={14} /> Refresh
         </button>
       </div>
 
-      {/* Tabs + Bulk Action Bar */}
+      {counts && counts.priority > 0 && (
+        <div
+          className="kr-card"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "10px 14px",
+            marginBottom: 14,
+            borderColor: "var(--admin-brand)",
+            color: "var(--admin-brand)",
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          <RiAlarmWarningLine size={16} />
+          {counts.priority} doxxing {counts.priority === 1 ? "report needs" : "reports need"} review
+          now.
+        </div>
+      )}
+
       <div
         style={{
           display: "flex",
@@ -173,404 +203,234 @@ export default function ModerationPage() {
         }}
       >
         <div className="kr-tabs">
-          {(
-            [
-              { key: "open", label: "Open", count: counts.open },
-              { key: "upheld", label: "Upheld", count: counts.upheld },
-              { key: "dismissed", label: "Dismissed", count: counts.dismissed },
-              { key: "all", label: "All", count: counts.all },
-            ] as const
-          ).map((t) => (
+          {TABS.map((t) => (
             <button
               key={t.key}
               type="button"
-              className={`kr-tab${statusTab === t.key ? " active" : ""}`}
-              onClick={() => setStatusTab(t.key)}
+              className={`kr-tab${tab === t.key ? " active" : ""}`}
+              onClick={() => {
+                setTab(t.key);
+                setPage(1);
+              }}
             >
               {t.label}
-              <span className="kr-tab-count">{t.count}</span>
+              {tabCount(t.key) !== undefined && (
+                <span className="kr-tab-count">{tabCount(t.key)}</span>
+              )}
             </button>
           ))}
         </div>
 
-        {selectedIds.length > 0 && (
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {selectedItems.length > 0 && (
+          <div
+            role="toolbar"
+            aria-label="Bulk actions"
+            style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}
+          >
+            <span style={{ fontSize: 12, color: "var(--admin-text-3)", marginRight: 4 }}>
+              {selectedItems.length} selected
+            </span>
+            {ACTIONS.map((a) => (
+              <button
+                key={a}
+                type="button"
+                className={`kr-btn kr-btn-sm${a === "approve" ? "" : " kr-btn-danger"}`}
+                onClick={() => setPending({ action: a, items: selectedItems })}
+              >
+                {ACTION_ICONS[a]} {MODERATION_ACTION_LABELS[a]}
+              </button>
+            ))}
             <button
               type="button"
-              className="kr-btn kr-btn-sm"
-              onClick={() =>
-                setPendingAction({
-                  reportIds: selectedIds,
-                  action: "dismiss",
-                  label: "Bulk Dismiss",
-                })
-              }
+              className="kr-btn kr-btn-sm kr-btn-ghost"
+              onClick={() => setSelected([])}
             >
-              <RiCheckLine size={13} /> Dismiss ({selectedIds.length})
-            </button>
-            <button
-              type="button"
-              className="kr-btn kr-btn-sm"
-              onClick={() =>
-                setPendingAction({
-                  reportIds: selectedIds,
-                  action: "hold",
-                  label: "Bulk Hold",
-                })
-              }
-            >
-              <RiPauseCircleLine size={13} /> Hold ({selectedIds.length})
-            </button>
-            <button
-              type="button"
-              className="kr-btn kr-btn-sm kr-btn-danger"
-              onClick={() =>
-                setPendingAction({
-                  reportIds: selectedIds,
-                  action: "remove",
-                  label: "Bulk Remove",
-                })
-              }
-            >
-              <RiDeleteBin6Line size={13} /> Remove ({selectedIds.length})
+              Clear
             </button>
           </div>
         )}
       </div>
 
-      {loading && reports.length === 0 ? (
-        <TableSkeleton rows={6} />
-      ) : (
-        <div className="kr-table-wrapper">
-          <div className="kr-table-header">
-            <div className="kr-input-with-icon" style={{ width: 320, maxWidth: "100%" }}>
-              <RiSearchLine size={14} className="kr-input-icon" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search campus, reason, target ID..."
-                className="kr-input"
-              />
-            </div>
-            <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--admin-text-3)" }}>
-              {filtered.length} reports
-            </span>
-          </div>
-
-          {filtered.length === 0 ? (
-            <EmptyState
-              icon={<RiFlagLine size={38} />}
-              title="No reports in queue"
-              sub="Reported posts and comments will appear here sorted by report weight."
+      <div className="kr-table-wrapper">
+        <div className="kr-table-header">
+          <div className="kr-input-with-icon" style={{ width: 320, maxWidth: "100%" }}>
+            <RiSearchLine size={14} className="kr-input-icon" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search post and reply text…"
+              className="kr-input"
+              maxLength={80}
             />
-          ) : (
-            <div className="kr-table-scroll">
-              <table className="kr-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: 36 }}>
-                      <input
-                        type="checkbox"
-                        checked={
-                          openFilteredIds.length > 0 &&
-                          openFilteredIds.every((id) => selectedIds.includes(id))
-                        }
-                        onChange={toggleSelectAllOpen}
-                        aria-label="Select all open reports"
-                      />
-                    </th>
-                    <th>Campus & Target</th>
-                    <th>Reason & Detail</th>
-                    <th>Weight</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((r) => (
-                    <tr key={r.id}>
+          </div>
+          <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--admin-text-3)" }}>
+            {data?.total ?? 0} items
+          </span>
+        </div>
+
+        {loading && !data ? (
+          <TableSkeleton rows={6} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={<RiFlagLine size={38} />}
+            title={tab === "actioned" ? "Nothing actioned this week" : "Queue is clear"}
+            sub={
+              tab === "reported"
+                ? "Items land here after 3 reports, or straight away for doxxing."
+                : tab === "hidden"
+                  ? "Items hidden by reports or the model wait here for a decision."
+                  : "Approve, hide, remove and sanctions from the last 7 days show here."
+            }
+          />
+        ) : (
+          <div className="kr-table-scroll">
+            <table className="kr-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 36 }}>
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={() => setSelected(allSelected ? [] : items.map(key))}
+                      aria-label="Select all on this page"
+                    />
+                  </th>
+                  <th>Preview</th>
+                  <th>Reasons</th>
+                  <th>Reports</th>
+                  <th>{tab === "actioned" ? "Action" : "Age"}</th>
+                  <th>State</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => {
+                  const k = key(item);
+                  return (
+                    <tr key={k}>
                       <td>
-                        {r.status === "open" && (
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(r.id)}
-                            onChange={(e) =>
-                              setSelectedIds((prev) =>
-                                e.target.checked
-                                  ? [...prev, r.id]
-                                  : prev.filter((id) => id !== r.id),
-                              )
-                            }
-                            aria-label={`Select report ${r.id}`}
-                          />
-                        )}
+                        <input
+                          type="checkbox"
+                          checked={selected.includes(k)}
+                          onChange={(e) =>
+                            setSelected((prev) =>
+                              e.target.checked ? [...prev, k] : prev.filter((x) => x !== k),
+                            )
+                          }
+                          aria-label="Select item"
+                        />
                       </td>
-                      <td>
-                        <div style={{ fontWeight: 600, color: "var(--admin-text)" }}>
-                          {r.campusName}
-                        </div>
-                        <div
-                          className="font-mono"
-                          style={{ fontSize: 11, color: "var(--admin-text-3)" }}
+                      <td style={{ maxWidth: 420 }}>
+                        <Link
+                          href={`/moderation/${item.targetType}/${item.targetId}`}
+                          style={{ color: "inherit", textDecoration: "none" }}
                         >
-                          {r.targetType}:{r.targetId.slice(0, 18)}…
-                        </div>
-                      </td>
-                      <td>
-                        <StatusBadge
-                          label={r.reason}
-                          variant={
-                            r.reason === "doxxing" || r.reason === "illegal" ? "error" : "warning"
-                          }
-                          dot={false}
-                        />
-                        {r.detail && (
-                          <div style={{ fontSize: 12, color: "var(--admin-text-2)", marginTop: 4 }}>
-                            {r.detail}
-                          </div>
-                        )}
-                        <div style={{ fontSize: 11, color: "var(--admin-text-3)", marginTop: 2 }}>
-                          {formatDateTime(r.createdAt)}
-                        </div>
-                      </td>
-                      <td>
-                        <span className="font-mono" style={{ fontWeight: 700 }}>
-                          {r.weight}
-                        </span>
-                      </td>
-                      <td>
-                        <StatusBadge
-                          label={r.status}
-                          variant={
-                            r.status === "open"
-                              ? "warning"
-                              : r.status === "upheld"
-                                ? "error"
-                                : "neutral"
-                          }
-                        />
-                      </td>
-                      <td>
-                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                          <button
-                            type="button"
-                            className="kr-btn kr-btn-sm"
-                            onClick={() => void inspectAuthor(r.id)}
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: 6,
+                              alignItems: "center",
+                              fontSize: 11,
+                              color: "var(--admin-text-3)",
+                              marginBottom: 3,
+                            }}
                           >
-                            <RiEyeLine size={13} /> Author
-                          </button>
-                          {r.status === "open" && (
-                            <>
-                              <button
-                                type="button"
-                                className="kr-btn kr-btn-sm"
-                                onClick={() =>
-                                  setPendingAction({
-                                    reportIds: [r.id],
-                                    action: "dismiss",
-                                    label: ACTION_LABELS.dismiss,
-                                  })
-                                }
-                              >
-                                Dismiss
-                              </button>
-                              <button
-                                type="button"
-                                className="kr-btn kr-btn-sm"
-                                onClick={() =>
-                                  setPendingAction({
-                                    reportIds: [r.id],
-                                    action: "hold",
-                                    label: ACTION_LABELS.hold,
-                                  })
-                                }
-                              >
-                                Hold
-                              </button>
-                              <button
-                                type="button"
-                                className="kr-btn kr-btn-sm kr-btn-danger"
-                                onClick={() =>
-                                  setPendingAction({
-                                    reportIds: [r.id],
-                                    action: "remove",
-                                    label: ACTION_LABELS.remove,
-                                  })
-                                }
-                              >
-                                Remove
-                              </button>
-                              <button
-                                type="button"
-                                className="kr-btn kr-btn-sm"
-                                title="Shadowban author"
-                                onClick={() =>
-                                  setPendingAction({
-                                    reportIds: [r.id],
-                                    action: "shadowban_author",
-                                    label: ACTION_LABELS.shadowban_author,
-                                  })
-                                }
-                              >
-                                <RiUserUnfollowLine size={13} /> Shadowban
-                              </button>
-                              <button
-                                type="button"
-                                className="kr-btn kr-btn-sm kr-btn-danger"
-                                title="Ban author"
-                                onClick={() =>
-                                  setPendingAction({
-                                    reportIds: [r.id],
-                                    action: "ban_author",
-                                    label: ACTION_LABELS.ban_author,
-                                  })
-                                }
-                              >
-                                <RiForbidLine size={13} /> Ban
-                              </button>
-                            </>
+                            {item.priority && (
+                              <StatusBadge label="Priority" variant="error" dot={false} />
+                            )}
+                            <span>
+                              {item.targetType === "comment" ? "Reply" : "Post"} · {item.campusName}
+                            </span>
+                          </div>
+                          {item.title && (
+                            <div style={{ fontWeight: 600, fontSize: 13 }}>{item.title}</div>
                           )}
+                          <div
+                            style={{
+                              fontSize: 13,
+                              color: "var(--admin-text-2)",
+                              display: "-webkit-box",
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden",
+                            }}
+                          >
+                            {item.preview}
+                          </div>
+                        </Link>
+                      </td>
+                      <td>
+                        <ReasonChips reasons={item.reasons} />
+                      </td>
+                      <td className="font-mono" style={{ fontWeight: 700 }}>
+                        {tab === "actioned" ? item.reportTotal : item.reportCount}
+                      </td>
+                      <td style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                        {tab === "actioned" ? (
+                          <>
+                            <div style={{ fontWeight: 600 }}>
+                              {item.lastAction
+                                ? (MODERATION_ACTION_LABELS[
+                                    item.lastAction as ModerationActionName
+                                  ] ?? item.lastAction)
+                                : "—"}
+                            </div>
+                            <div style={{ color: "var(--admin-text-3)" }}>
+                              {item.actedBy} · {item.actedAt ? timeAgo(item.actedAt) : ""}
+                            </div>
+                          </>
+                        ) : (
+                          <span
+                            title={formatDateTime(
+                              item.firstReportedAt ?? item.hiddenAt ?? item.createdAt,
+                            )}
+                          >
+                            {timeAgo(item.firstReportedAt ?? item.hiddenAt ?? item.createdAt)}
+                          </span>
+                        )}
+                      </td>
+                      <td>{stateBadge(item)}</td>
+                      <td>
+                        <div style={{ display: "flex", gap: 4 }}>
+                          {ACTIONS.map((a) => (
+                            <button
+                              key={a}
+                              type="button"
+                              className={`kr-btn kr-btn-sm kr-btn-icon${a === "approve" ? "" : " kr-btn-danger"}`}
+                              title={MODERATION_ACTION_LABELS[a]}
+                              aria-label={MODERATION_ACTION_LABELS[a]}
+                              onClick={() => setPending({ action: a, items: [item] })}
+                            >
+                              {ACTION_ICONS[a]}
+                            </button>
+                          ))}
                         </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Opaque Author History Modal */}
-      <Modal
-        open={Boolean(historyModal)}
-        onClose={() => setHistoryModal(null)}
-        title={`Opaque Content History: ${historyModal?.authorRef ?? "Unknown"}`}
-        subtitle="Campus moderators only see an opaque hash; real identity remains sealed"
-      >
-        {historyModal && (
-          <div>
-            <div className="kr-tabs" style={{ marginBottom: 14 }}>
-              <button
-                type="button"
-                className={`kr-tab${historyTab === "posts" ? " active" : ""}`}
-                onClick={() => setHistoryTab("posts")}
-              >
-                Posts <span className="kr-tab-count">{historyModal.posts.length}</span>
-              </button>
-              <button
-                type="button"
-                className={`kr-tab${historyTab === "comments" ? " active" : ""}`}
-                onClick={() => setHistoryTab("comments")}
-              >
-                Comments <span className="kr-tab-count">{historyModal.comments.length}</span>
-              </button>
-            </div>
-
-            {historyTab === "posts" ? (
-              historyModal.posts.length === 0 ? (
-                <p style={{ fontSize: 12, color: "var(--admin-text-3)" }}>
-                  No posts found for this author in campus scope.
-                </p>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {historyModal.posts.map((p) => (
-                    <div
-                      key={p.id}
-                      style={{
-                        border: "1px solid var(--admin-border)",
-                        borderRadius: 8,
-                        padding: 12,
-                        background: "var(--admin-bg)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          marginBottom: 4,
-                        }}
-                      >
-                        <StatusBadge
-                          label={p.status}
-                          variant={p.status === "visible" ? "success" : "error"}
-                        />
-                        <span style={{ fontSize: 11, color: "var(--admin-text-3)" }}>
-                          {formatDateTime(p.createdAt)}
-                        </span>
-                      </div>
-                      {p.title && (
-                        <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 3 }}>
-                          {p.title}
-                        </div>
-                      )}
-                      <div style={{ fontSize: 12, color: "var(--admin-text-2)" }}>{p.body}</div>
-                    </div>
-                  ))}
-                </div>
-              )
-            ) : historyModal.comments.length === 0 ? (
-              <p style={{ fontSize: 12, color: "var(--admin-text-3)" }}>
-                No comments found for this author in campus scope.
-              </p>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {historyModal.comments.map((cm) => (
-                  <div
-                    key={cm.id}
-                    style={{
-                      border: "1px solid var(--admin-border)",
-                      borderRadius: 8,
-                      padding: 12,
-                      background: "var(--admin-bg)",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        marginBottom: 4,
-                      }}
-                    >
-                      <StatusBadge
-                        label={cm.status}
-                        variant={cm.status === "visible" ? "success" : "error"}
-                      />
-                      <span style={{ fontSize: 11, color: "var(--admin-text-3)" }}>
-                        {formatDateTime(cm.createdAt)}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12, color: "var(--admin-text-2)" }}>{cm.body}</div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
-      </Modal>
+        {data && data.total > 0 && (
+          <DataTablePagination
+            page={page}
+            pageSize={data.pageSize}
+            total={data.total}
+            selectedCount={selectedItems.length}
+            onPageChange={setPage}
+          />
+        )}
+      </div>
 
-      <AuditActionModal
-        open={Boolean(pendingAction)}
-        onClose={() => setPendingAction(null)}
-        title={pendingAction ? `Confirm ${pendingAction.label}` : "Confirm Moderation"}
-        description={
-          pendingAction
-            ? `Apply "${pendingAction.label}" to ${pendingAction.reportIds.length} report(s).`
-            : ""
-        }
-        confirmLabel={pendingAction?.label ?? "Confirm"}
-        confirmVariant={
-          pendingAction?.action === "remove" ||
-          pendingAction?.action === "ban_author" ||
-          pendingAction?.action === "shadowban_author"
-            ? "danger"
-            : "primary"
-        }
+      <ModerationActionModal
+        action={pending?.action ?? null}
+        count={pending?.items.length ?? 0}
         defaultReason={auditReason}
         busy={submitting}
-        onConfirm={executeModeration}
+        onClose={() => setPending(null)}
+        onConfirm={confirm}
       />
     </div>
   );
