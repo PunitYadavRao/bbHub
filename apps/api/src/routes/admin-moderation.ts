@@ -233,6 +233,113 @@ function emptyCounts() {
 }
 
 // ---------------------------------------------------------------------------
+// Overview
+// ---------------------------------------------------------------------------
+
+const OVERVIEW_DAYS = 14;
+const IST = "Asia/Kolkata";
+
+/**
+ * Daily counts for the last 14 IST days in one grouped query: new posts, new replies,
+ * reports filed, moderator actions and automatic hides. Today and this week are sums of it.
+ */
+function overviewSql(scope: string[] | null): SQL {
+  // Fixed constants, inlined so Postgres sees plain date arithmetic.
+  const today = sql.raw(`(now() AT TIME ZONE '${IST}')::date`);
+  const first = sql.raw(`((now() AT TIME ZONE '${IST}')::date - ${OVERVIEW_DAYS - 1})`);
+  const since = sql`(${first}::timestamp AT TIME ZONE '${sql.raw(IST)}')`;
+  const day = (col: SQL) => sql`(${col} AT TIME ZONE '${sql.raw(IST)}')::date`;
+  return sql`
+    WITH days AS (
+      SELECT generate_series(${first}::date, ${today}, interval '1 day')::date AS day
+    ),
+    events AS (
+      SELECT 'post'::text AS kind, ${day(sql`p.created_at`)} AS day FROM posts p
+        WHERE p.created_at >= ${since} ${campusFilter(sql`p.campus_id`, scope)}
+      UNION ALL
+      SELECT 'comment', ${day(sql`c.created_at`)} FROM comments c
+        WHERE c.created_at >= ${since} ${campusFilter(sql`c.campus_id`, scope)}
+      UNION ALL
+      SELECT 'report', ${day(sql`r.created_at`)} FROM reports r
+        WHERE r.created_at >= ${since} ${campusFilter(sql`r.campus_id`, scope)}
+      UNION ALL
+      SELECT CASE WHEN e.source = 'human' THEN 'action' ELSE 'auto_hide' END,
+        ${day(sql`e.created_at`)}
+        FROM moderation_events e
+        WHERE e.created_at >= ${since}
+          AND (e.source = 'human' OR e.decision IN ('auto_hidden', 'hide'))
+          AND e.target_type IN ('post', 'comment')
+          ${campusFilter(sql`e.campus_id`, scope)}
+    )
+    SELECT to_char(d.day, 'YYYY-MM-DD') AS date,
+      count(e.kind) FILTER (WHERE e.kind = 'post')::int AS posts,
+      count(e.kind) FILTER (WHERE e.kind = 'comment')::int AS comments,
+      count(e.kind) FILTER (WHERE e.kind = 'report')::int AS reports,
+      count(e.kind) FILTER (WHERE e.kind = 'action')::int AS actions,
+      count(e.kind) FILTER (WHERE e.kind = 'auto_hide')::int AS auto_hidden
+    FROM days d
+    LEFT JOIN events e ON e.day = d.day
+    GROUP BY d.day
+    ORDER BY d.day`;
+}
+
+type OverviewDay = {
+  date: string;
+  posts: number;
+  comments: number;
+  reports: number;
+  actions: number;
+  autoHidden: number;
+};
+
+function sumDays(days: OverviewDay[]) {
+  return days.reduce(
+    (acc, d) => ({
+      posts: acc.posts + d.posts,
+      comments: acc.comments + d.comments,
+      reports: acc.reports + d.reports,
+      actions: acc.actions + d.actions,
+      autoHidden: acc.autoHidden + d.autoHidden,
+    }),
+    { posts: 0, comments: 0, reports: 0, actions: 0, autoHidden: 0 },
+  );
+}
+
+adminModerationRoute.get("/overview", async (c) => {
+  const actor = c.get("actor")!;
+  const scope = moderationCampusScope(actor);
+  c.header("Cache-Control", "private, no-store");
+  if (scope && scope.length === 0) {
+    return c.json({ days: [], today: sumDays([]), week: sumDays([]), queue: emptyCounts() });
+  }
+
+  const db = getDb();
+  const [rows, countRows] = await Promise.all([
+    db.execute(overviewSql(scope)),
+    db.execute(queueCountsSql(scope)),
+  ]);
+  const days: OverviewDay[] = (rows as unknown as QueueRow[]).map((r) => ({
+    date: String(r.date),
+    posts: Number(r.posts),
+    comments: Number(r.comments),
+    reports: Number(r.reports),
+    actions: Number(r.actions),
+    autoHidden: Number(r.auto_hidden),
+  }));
+  const counts = (countRows as unknown as QueueRow[])[0] ?? {};
+  return c.json({
+    days,
+    today: sumDays(days.slice(-1)),
+    week: sumDays(days.slice(-7)),
+    queue: {
+      reported: Number(counts.reported ?? 0),
+      hidden: Number(counts.hidden ?? 0),
+      priority: Number(counts.priority ?? 0),
+    },
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Item detail
 // ---------------------------------------------------------------------------
 

@@ -268,6 +268,28 @@ describe.skipIf(!hasTestDatabase)("admin moderation queue and actions (database)
     ).toBe(400);
   });
 
+  it("summarises the last 14 IST days for the overview", async () => {
+    const res = await app.request("/admin/moderation/overview", { headers: admin.headers });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      days: Array<{ date: string; posts: number; reports: number; actions: number }>;
+      today: { posts: number; reports: number; actions: number };
+      week: { posts: number };
+    };
+    expect(body.days).toHaveLength(14);
+    const todayIst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
+      new Date(),
+    );
+    expect(body.days.at(-1)!.date).toBe(todayIst);
+    expect(body.today.posts).toBeGreaterThan(0);
+    expect(body.today.reports).toBeGreaterThan(0);
+    expect(body.today.actions).toBeGreaterThan(0);
+    expect(body.week.posts).toBeGreaterThanOrEqual(body.today.posts);
+    expect(
+      (await app.request("/admin/moderation/overview", { headers: student.headers })).status,
+    ).toBe(403);
+  });
+
   it("lists acted items under Recently actioned", async () => {
     const post = await fx.post(campus.id, author.id, "actioned post");
     await act(admin, {
