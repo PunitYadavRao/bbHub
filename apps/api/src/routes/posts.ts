@@ -2,7 +2,7 @@ import { threadAlias, verifyTurnstileToken } from "@bbhub/auth";
 import { CACHE_HEADERS, getTrustConfig, RANKING_CONFIG } from "@bbhub/config";
 import { createPostInputSchema } from "@bbhub/contracts";
 import { getDb, schema, uuidv7 } from "@bbhub/db";
-import { computeDuplicateTextHash, moderateContent } from "@bbhub/moderation";
+import { computeDuplicateTextHash } from "@bbhub/moderation";
 import { computeHotScore } from "@bbhub/ranking";
 import { zValidator } from "@hono/zod-validator";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -10,6 +10,12 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { getSecrets, toPostCardDto } from "../lib/dto.js";
 import { type ApiEnv, assertCampusMember, requireVerified } from "../lib/middleware.js";
+import {
+  initialModerationState,
+  moderateText,
+  moderationFlags,
+  recordModelDecision,
+} from "../lib/moderate.js";
 import { getHotStore } from "../lib/store.js";
 import { visibleToViewer } from "../lib/visibility.js";
 
@@ -81,11 +87,10 @@ postsRoute.post("/", requireVerified, zValidator("json", createPostInputSchema),
     return c.json({ error: "Duplicate post detected. Wait before posting the same text." }, 409);
   }
 
-  // Moderation check (OpenAI omni-moderation-latest + PII scrubber)
-  const mod = await moderateContent({
-    text: `${input.title ?? ""}\n${input.body}`.trim(),
-    openAiApiKey: secrets.openAiKey || undefined,
-  });
+  // moderate(): local rules, plus OpenAI omni-moderation when a key is configured
+  const mod = await moderateText(
+    `${input.title ?? ""}\n${input.body}${input.pollOptions ? `\n${input.pollOptions.join("\n")}` : ""}`.trim(),
+  );
 
   const postId = uuidv7();
   const createdAt = new Date();
@@ -95,7 +100,8 @@ postsRoute.post("/", requireVerified, zValidator("json", createPostInputSchema),
     createdAtSec: Math.floor(createdAt.getTime() / 1000),
   });
 
-  const initialStatus = mod.action === "hold" ? "held" : "visible";
+  const initial = initialModerationState(mod, createdAt);
+  const initialStatus = initial.status;
   const pollOptions =
     input.kind === "poll" && input.pollOptions
       ? input.pollOptions.map((label, idx) => ({
@@ -121,9 +127,16 @@ postsRoute.post("/", requireVerified, zValidator("json", createPostInputSchema),
     hot: initialHot,
     commentCount: 0,
     status: initialStatus,
-    moderationFlags: mod.reasons.length > 0 ? { reasons: mod.reasons, ...mod.flags } : null,
+    moderationStatus: initial.moderationStatus,
+    hiddenAt: initial.hiddenAt,
+    moderationFlags: moderationFlags(mod),
     idempotencyKey: input.idempotencyKey,
     createdAt,
+  });
+  await recordModelDecision(db, mod, {
+    campusId: input.campusId,
+    targetType: "post",
+    targetId: postId,
   });
 
   const [campusRow] = await db

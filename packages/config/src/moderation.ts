@@ -34,8 +34,12 @@ export const MODERATION_CONFIG = {
   autoHideWeightedReports: 5,
   /** moderate(): category scores (0..1) at or above these hide or queue new content. */
   model: {
+    /** A score at or above this hides the item until a moderator approves it. */
     hideAt: 0.85,
+    /** At or above this (below hideAt) the item stays up and joins the review queue. */
     reviewAt: 0.5,
+    /** Give up on the external model after this long and use the local rules alone. */
+    timeoutMs: 4000,
   },
   /** Ban lengths offered in the dashboard, in days; null = permanent. */
   banDurationsDays: [1, 7, 30, null] as readonly (number | null)[],
