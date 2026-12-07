@@ -29,6 +29,9 @@ export async function proxy(request: NextRequest) {
     "frame-ancestors 'none'",
   ].join("; ");
 
+  // Next.js reads the nonce from the request's CSP header and stamps it on its own scripts;
+  // with 'strict-dynamic', any script without it is blocked and the dashboard never loads.
+  requestHeaders.set("Content-Security-Policy", csp);
   const response = NextResponse.next({
     request: { headers: requestHeaders },
   });
