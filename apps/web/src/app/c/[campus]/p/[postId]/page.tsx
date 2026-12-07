@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FiArrowLeft, FiCornerDownRight } from "react-icons/fi";
 import { useAuth } from "@/components/auth-context";
 import { PostCard } from "@/components/post-card";
+import { ReportButton } from "@/components/report-button";
 import { apiFetch, timeAgo } from "@/lib/api";
 
 export default function PostThreadPage() {
@@ -191,15 +192,25 @@ export default function PostThreadPage() {
               <span>· {timeAgo(cm.createdAt)}</span>
             </div>
             <p className="mt-1.5 whitespace-pre-wrap text-sm text-[#262626]">{cm.body}</p>
-            {cm.depth < 2 && (
-              <button
-                type="button"
-                onClick={() => setReplyTo(cm.id)}
-                className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#6f6f6f] hover:text-[#E8262B]"
-              >
-                <FiCornerDownRight className="size-3" /> Reply
-              </button>
-            )}
+            <div className="mt-2 flex items-center gap-4">
+              {cm.depth < 2 && (
+                <button
+                  type="button"
+                  onClick={() => setReplyTo(cm.id)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6f6f6f] hover:text-[#E8262B]"
+                >
+                  <FiCornerDownRight className="size-3" /> Reply
+                </button>
+              )}
+              {post && (
+                <ReportButton
+                  targetType="comment"
+                  targetId={cm.id}
+                  campus={{ id: post.campusId, name: post.campusName, slug: post.campusSlug }}
+                  variant="comment"
+                />
+              )}
+            </div>
           </div>
         ))}
       </div>

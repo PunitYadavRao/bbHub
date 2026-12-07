@@ -4,9 +4,10 @@ import type { PostCardDto } from "@bbhub/contracts";
 import { decodeThumbHashDataUrl } from "@bbhub/media";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { FiArrowDown, FiArrowUp, FiCheck, FiFlag, FiMessageSquare, FiShare2 } from "react-icons/fi";
+import { FiArrowDown, FiArrowUp, FiCheck, FiMessageSquare, FiShare2 } from "react-icons/fi";
 import { apiFetch, timeAgo } from "@/lib/api";
 import { useAuth } from "./auth-context";
+import { ReportButton } from "./report-button";
 
 function SafeTextWithLinks({ text }: { text: string }) {
   const parts = text.split(/(https?:\/\/[^\s<]+)/g);
@@ -157,31 +158,6 @@ export function PostCard({
       alert(err instanceof Error ? err.message : "Could not vote in poll.");
     } finally {
       setPollBusy(false);
-    }
-  }
-
-  async function handleReport() {
-    if (!me?.authenticated) {
-      openJoinModal({
-        campusId: post.campusId,
-        campusName: post.campusName,
-        campusSlug: post.campusSlug,
-      });
-      return;
-    }
-    try {
-      await apiFetch("/reports", {
-        method: "POST",
-        body: JSON.stringify({
-          targetType: "post",
-          targetId: post.id,
-          reason: "harassment",
-        }),
-      });
-      setReported(true);
-      notePost(post.id, { reported: true });
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not report this post.");
     }
   }
 
@@ -362,14 +338,18 @@ export function PostCard({
             >
               <FiShare2 className="size-3.5" /> {copied ? "Copied" : "Share"}
             </button>
-            <button
-              type="button"
-              onClick={handleReport}
-              disabled={reported}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-[#E8262B]/40 px-2.5 py-1 text-xs font-semibold text-[#E8262B] transition-colors hover:bg-[#E8262B] hover:text-white disabled:border-[#d6d6d3] disabled:text-[#6f6f6f] disabled:hover:bg-transparent"
-            >
-              <FiFlag className="size-3.5" /> {reported ? "Reported" : "Report"}
-            </button>
+            <ReportButton
+              targetType="post"
+              targetId={post.id}
+              campus={{ id: post.campusId, name: post.campusName, slug: post.campusSlug }}
+              variant="post"
+              reported={reported}
+              onReported={() => {
+                setReported(true);
+                notePost(post.id, { reported: true });
+              }}
+              className="ml-auto"
+            />
           </div>
         </div>
       </div>

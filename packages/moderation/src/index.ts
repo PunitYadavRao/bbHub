@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { RANKING_CONFIG } from "@bbhub/config";
+import { MODERATION_CONFIG } from "@bbhub/config";
 
 export type PiiMatch = {
   kind: "phone" | "email" | "roll_number" | "aadhaar";
@@ -175,5 +175,5 @@ export async function moderateContent(input: {
 }
 
 export function shouldAutoHideByReports(weightedReportSum: number): boolean {
-  return weightedReportSum >= RANKING_CONFIG.reportAutoHideThreshold;
+  return weightedReportSum >= MODERATION_CONFIG.autoHideWeightedReports;
 }

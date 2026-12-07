@@ -1,3 +1,5 @@
+export * from "./moderation.js";
+
 export const PORTS = {
   web: 3000,
   admin: 3001,
@@ -156,7 +158,6 @@ export const RANKING_CONFIG = {
   epochSec: 1_733_097_600, // Dec 2, 2024 UTC baseline
   globalMinFirstHourVotes: 5,
   globalFairnessFactor: 0.35,
-  reportAutoHideThreshold: 5,
   maxCommentDepth: 2,
   maxImagesPerPost: 4,
   maxImageBytesOriginal: 5 * 1024 * 1024,

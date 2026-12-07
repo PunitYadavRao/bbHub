@@ -7,6 +7,7 @@ import {
   MODULE_KEYS,
   POST_KINDS,
   POST_STATUSES,
+  REPORT_REASONS,
   USER_ROLES,
   USER_STATUSES,
   VERIFICATION_METHODS,
@@ -283,8 +284,9 @@ export type VoteInput = z.infer<typeof voteInputSchema>;
 export const reportInputSchema = z.object({
   targetType: z.enum(["post", "comment"]),
   targetId: uuidSchema,
-  reason: z.enum(["doxxing", "harassment", "spam", "illegal", "hate", "misinfo", "other"]),
-  detail: z.string().trim().max(500).optional(),
+  reason: z.enum(REPORT_REASONS),
+  /** Optional note from the reporter (stored in reports.detail). */
+  note: z.string().trim().max(500).optional(),
 });
 export type ReportInput = z.infer<typeof reportInputSchema>;
 
