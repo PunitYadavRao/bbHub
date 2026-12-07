@@ -8,6 +8,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { getSecrets, toPostCardDto } from "../lib/dto.js";
 import { type ApiEnv, assertCampusMember, requireVerified } from "../lib/middleware.js";
+import { visibleToViewer } from "../lib/visibility.js";
 
 export const dropsRoute = new Hono<ApiEnv>();
 
@@ -73,6 +74,7 @@ dropsRoute.get("/active", async (c) => {
           and(
             eq(schema.posts.kind, "drop_answer"),
             eq(schema.posts.status, "visible"),
+            visibleToViewer(schema.posts.authorId, c.get("actor")?.userId),
             campus ? eq(schema.posts.campusId, campus.id) : undefined,
           ),
         )

@@ -77,7 +77,9 @@ commentsRoute.post(
       createdAt,
     });
 
-    if (status === "visible") {
+    // A shadowbanned person's reply is visible only to them, so it must not show in the
+    // count everyone else sees.
+    if (status === "visible" && actor.status !== "shadowbanned") {
       await db
         .update(schema.posts)
         .set({ commentCount: sql`${schema.posts.commentCount} + 1` })

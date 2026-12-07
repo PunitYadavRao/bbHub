@@ -11,6 +11,7 @@ import { z } from "zod";
 import { getSecrets, toPostCardDto } from "../lib/dto.js";
 import { type ApiEnv, assertCampusMember, requireVerified } from "../lib/middleware.js";
 import { getHotStore } from "../lib/store.js";
+import { visibleToViewer } from "../lib/visibility.js";
 
 export const postsRoute = new Hono<ApiEnv>();
 
@@ -189,6 +190,7 @@ postsRoute.post("/", requireVerified, zValidator("json", createPostInputSchema),
 
 postsRoute.get("/:id", async (c) => {
   const postId = c.req.param("id");
+  const viewerId = c.get("actor")?.userId;
   const db = getDb();
   const secrets = getSecrets();
 
@@ -218,7 +220,13 @@ postsRoute.get("/:id", async (c) => {
     .from(schema.posts)
     .innerJoin(schema.campuses, eq(schema.campuses.id, schema.posts.campusId))
     .innerJoin(schema.users, eq(schema.users.id, schema.posts.authorId))
-    .where(and(eq(schema.posts.id, postId), eq(schema.posts.status, "visible")))
+    .where(
+      and(
+        eq(schema.posts.id, postId),
+        eq(schema.posts.status, "visible"),
+        visibleToViewer(schema.posts.authorId, viewerId),
+      ),
+    )
     .limit(1);
 
   if (!postRow) return c.json({ error: "Post not found" }, 404);
@@ -244,7 +252,13 @@ postsRoute.get("/:id", async (c) => {
       })
       .from(schema.comments)
       .innerJoin(schema.users, eq(schema.users.id, schema.comments.authorId))
-      .where(and(eq(schema.comments.postId, postId), eq(schema.comments.status, "visible")))
+      .where(
+        and(
+          eq(schema.comments.postId, postId),
+          eq(schema.comments.status, "visible"),
+          visibleToViewer(schema.comments.authorId, viewerId),
+        ),
+      )
       .orderBy(asc(schema.comments.createdAt))
       .limit(300),
     postRow.kind === "issue"

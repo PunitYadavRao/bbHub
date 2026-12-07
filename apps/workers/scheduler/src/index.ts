@@ -1,4 +1,4 @@
-import { getDb, schema, uuidv7 } from "@bbhub/db";
+import { authorNotShadowbanned, getDb, schema, uuidv7 } from "@bbhub/db";
 import { and, desc, eq, gte, isNull, lte } from "drizzle-orm";
 
 export type SchedulerEnv = {
@@ -104,6 +104,7 @@ export async function runSchedulerCycle(
           eq(schema.posts.campusId, drop.campusId),
           eq(schema.posts.kind, "drop_answer"),
           eq(schema.posts.status, "visible"),
+          authorNotShadowbanned(schema.posts.authorId),
           gte(schema.posts.createdAt, drop.opensAt),
           lte(schema.posts.createdAt, drop.closesAt),
         ),

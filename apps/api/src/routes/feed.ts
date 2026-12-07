@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { toCampusSummary, toPostCardDto } from "../lib/dto.js";
 import type { ApiEnv } from "../lib/middleware.js";
 import { getHotStore } from "../lib/store.js";
+import { visibleToViewer } from "../lib/visibility.js";
 
 export const feedRoute = new Hono<ApiEnv>();
 
@@ -26,7 +27,10 @@ feedRoute.get("/", zValidator("query", feedQuerySchema), async (c) => {
     targetCampus = campusRow;
   }
 
-  const conditions = [eq(schema.posts.status, "visible")];
+  const conditions = [
+    eq(schema.posts.status, "visible"),
+    visibleToViewer(schema.posts.authorId, c.get("actor")?.userId),
+  ];
 
   if (targetCampus) {
     conditions.push(eq(schema.posts.campusId, targetCampus.id));

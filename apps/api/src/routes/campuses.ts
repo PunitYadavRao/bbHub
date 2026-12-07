@@ -16,6 +16,7 @@ import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { toCampusSummary, toPostCardDto } from "../lib/dto.js";
 import type { ApiEnv } from "../lib/middleware.js";
+import { visibleToViewer } from "../lib/visibility.js";
 
 export const campusesRoute = new Hono<ApiEnv>();
 
@@ -325,9 +326,14 @@ campusesRoute.get("/:slug/top/:date", async (c) => {
         ? and(
             eq(schema.posts.campusId, campus.id),
             eq(schema.posts.status, "visible"),
+            visibleToViewer(schema.posts.authorId, c.get("actor")?.userId),
             inArray(schema.posts.id, snapshot.postIds),
           )
-        : and(eq(schema.posts.campusId, campus.id), eq(schema.posts.status, "visible")),
+        : and(
+            eq(schema.posts.campusId, campus.id),
+            eq(schema.posts.status, "visible"),
+            visibleToViewer(schema.posts.authorId, c.get("actor")?.userId),
+          ),
     )
     .orderBy(desc(sql`${schema.posts.up} - ${schema.posts.down}`), desc(schema.posts.hot))
     .limit(10);

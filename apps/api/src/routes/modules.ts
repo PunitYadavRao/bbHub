@@ -15,6 +15,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { getSecrets, toCampusSummary, toPostCardDto } from "../lib/dto.js";
 import { type ApiEnv, assertCampusMember, requireVerified } from "../lib/middleware.js";
+import { visibleToViewer } from "../lib/visibility.js";
 
 export const modulesRoute = new Hono<ApiEnv>();
 
@@ -264,6 +265,7 @@ modulesRoute.get("/:campusSlug/issues", async (c) => {
         eq(schema.posts.campusId, campus.id),
         eq(schema.posts.kind, "issue"),
         eq(schema.posts.status, "visible"),
+        visibleToViewer(schema.posts.authorId, c.get("actor")?.userId),
       ),
     )
     .orderBy(desc(schema.posts.up), desc(schema.posts.createdAt))

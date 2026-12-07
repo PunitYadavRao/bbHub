@@ -1,5 +1,6 @@
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import * as schema from "./schema/index.js";
 
@@ -62,4 +63,12 @@ export async function withRlsContext<T>(
     );
     return fn(tx as unknown as BbhubDb);
   });
+}
+
+/**
+ * SQL condition: the author in `authorId` (e.g. posts.author_id) is not shadowbanned.
+ * A correlated NOT EXISTS, so it works whether or not the query joins `users`.
+ */
+export function authorNotShadowbanned(authorId: AnyPgColumn): SQL {
+  return sql`NOT EXISTS (SELECT 1 FROM ${schema.users} WHERE ${schema.users.id} = ${authorId} AND ${schema.users.status} = 'shadowbanned')`;
 }
