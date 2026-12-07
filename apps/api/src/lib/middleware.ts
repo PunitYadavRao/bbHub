@@ -178,14 +178,8 @@ export function requireAdmin(level: AdminAccessLevel = "panel") {
       return c.json({ error: "Admin authentication required." }, 401);
     }
 
-    // In production behind Cloudflare Access, also require the Access assertion header.
-    if (process.env.CLOUDFLARE_ACCESS_AUD) {
-      const cfAssertion = c.req.header("cf-access-jwt-assertion");
-      if (!cfAssertion) {
-        return c.json({ error: "Cloudflare Access assertion missing." }, 403);
-      }
-    }
-
+    // Cloudflare Access guards the admin app (apps/admin/src/proxy.ts). The dashboard calls this
+    // API directly from the browser, outside Access, so the role check below is the gate here.
     if (actor.status !== "active" || !hasAdminRole(actor.role, level)) {
       return c.json({ error: "Insufficient permissions." }, 403);
     }

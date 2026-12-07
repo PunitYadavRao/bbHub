@@ -1,9 +1,17 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { accessCheckRequired, verifyAccessJwt } from "@/lib/cf-access";
 
-export function proxy(request: NextRequest) {
-  // Enforce Cloudflare Access Zero Trust assertion when deployed behind Access
-  if (process.env.CLOUDFLARE_ACCESS_AUD && !request.headers.get("cf-access-jwt-assertion")) {
-    return new NextResponse("Cloudflare Access assertion required", { status: 403 });
+export async function proxy(request: NextRequest) {
+  // In production, only requests carrying a genuine Cloudflare Access pass for admin.bbhub.app
+  // get through. This is the outer lock; the API still checks the admin role on every request.
+  if (accessCheckRequired()) {
+    const verdict = await verifyAccessJwt(request.headers.get("cf-access-jwt-assertion"));
+    if (!verdict.ok) {
+      return new NextResponse("Sign in through admin.bbhub.app (Cloudflare Access).", {
+        status: 403,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
   }
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
