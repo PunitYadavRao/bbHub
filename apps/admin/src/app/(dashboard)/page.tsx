@@ -17,6 +17,7 @@ import {
   RiTimeLine,
 } from "react-icons/ri";
 import { useAdmin } from "@/components/admin-context";
+import { ModerationOverviewCard } from "@/components/moderation-overview";
 import { useToast } from "@/components/toast";
 import { EmptyState, StatCard, StatusBadge, TableSkeleton } from "@/components/ui";
 import {
@@ -25,6 +26,7 @@ import {
   type GrowthData,
   adminApi,
   isDataEditorOrStaff,
+  isModeratorRole,
   isStaffRole,
   timeAgo,
 } from "@/lib/api";
@@ -40,6 +42,7 @@ export default function DashboardPage() {
 
   const staff = isStaffRole(user?.role);
   const dataEditor = isDataEditorOrStaff(user?.role);
+  const moderator = isModeratorRole(user?.role);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -142,6 +145,8 @@ export default function DashboardPage() {
           variant={counts.pendingVerifications + counts.pendingDomains > 0 ? "gold" : "default"}
         />
       </div>
+
+      {moderator && <ModerationOverviewCard />}
 
       {/* Main Split Workspace */}
       <div className="kr-grid-split">

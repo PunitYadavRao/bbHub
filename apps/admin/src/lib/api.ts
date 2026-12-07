@@ -1,3 +1,4 @@
+import { ADMIN_ACCESS, hasAdminRole } from "@bbhub/config";
 import type { CampusDetail, CampusSummary, MeProfile } from "@bbhub/contracts";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
@@ -63,35 +64,154 @@ export interface AdminVerificationRow {
   createdAt: string;
 }
 
-export interface AdminReportRow {
-  id: string;
-  campusId: string;
-  campusName: string;
+export type ModerationTab = "reported" | "hidden" | "actioned";
+export type ModerationActionName = "approve" | "hide" | "remove" | "shadowban" | "ban";
+
+export interface ModerationQueueItem {
   targetType: "post" | "comment";
   targetId: string;
-  reason: string;
-  detail: string | null;
-  weight: number;
-  status: "open" | "upheld" | "dismissed";
+  postId: string;
+  campusId: string;
+  campusName: string;
+  kind: string;
+  title: string | null;
+  preview: string;
+  status: string;
+  moderationStatus: string;
+  reportCount: number;
+  reportTotal: number;
+  reasons: Record<string, number>;
+  priority: boolean;
+  firstReportedAt: string | null;
+  lastReportedAt: string | null;
+  createdAt: string;
+  hiddenAt: string | null;
+  modelDecision: string | null;
+  lastAction: string | null;
+  actedAt: string | null;
+  actedBy: string | null;
+}
+
+export interface ModerationQueueResponse {
+  tab: ModerationTab;
+  page: number;
+  pageSize: number;
+  total: number;
+  counts: { reported: number; hidden: number; priority: number };
+  items: ModerationQueueItem[];
+}
+
+export interface ModerationActionResult {
+  ok: boolean;
+  processed: number;
+  failed: Array<{ targetType: string; targetId: string; error: string }>;
+}
+
+export interface ModerationThreadComment {
+  id: string;
+  parentId: string | null;
+  depth: number;
+  body: string;
+  status: string;
+  moderationStatus: string;
+  authorLabel: string;
+  isOp: boolean;
+  isTarget: boolean;
   createdAt: string;
 }
 
-export interface AuthorHistoryResponse {
-  authorRef: string | null;
-  posts: Array<{
-    id: string;
+export interface ModerationItemDetail {
+  item: {
+    targetType: "post" | "comment";
+    targetId: string;
+    postId: string;
+    campusId: string;
+    campusName: string;
+    campusSlug: string;
+    kind: string;
     title: string | null;
     body: string;
+    authorLabel: string;
     status: string;
+    moderationStatus: string;
+    reportCount: number;
+    hiddenAt: string | null;
+    createdAt: string;
+  };
+  author: {
+    ref: string;
+    status: string;
+    bannedUntil: string | null;
+    isStaff: boolean;
+    otherPosts: Array<{
+      id: string;
+      title: string | null;
+      body: string;
+      status: string;
+      moderationStatus: string;
+      createdAt: string;
+    }>;
+    otherComments: Array<{
+      id: string;
+      postId: string;
+      body: string;
+      status: string;
+      moderationStatus: string;
+      createdAt: string;
+    }>;
+  };
+  thread: {
+    post: {
+      id: string;
+      kind: string;
+      title: string | null;
+      body: string;
+      status: string;
+      moderationStatus: string;
+      authorLabel: string;
+      createdAt: string;
+      isTarget: boolean;
+    } | null;
+    comments: ModerationThreadComment[];
+  };
+  reports: Array<{
+    reason: string;
+    note: string | null;
+    status: string;
+    weight: number;
     createdAt: string;
   }>;
-  comments: Array<{
+  history: Array<{
     id: string;
-    body: string;
-    status: string;
+    source: "model" | "system" | "human";
+    decision: string;
+    modelName: string | null;
+    modelVersion: string | null;
+    scores: Record<string, number> | null;
+    reason: string | null;
+    details: Record<string, unknown> | null;
+    actor: string | null;
     createdAt: string;
   }>;
 }
+
+export const REPORT_REASON_LABELS: Record<string, string> = {
+  harassment: "Harassment",
+  hate: "Hate",
+  self_harm: "Self-harm",
+  doxxing: "Doxxing",
+  personal_info: "Personal info",
+  spam: "Spam",
+  other: "Other",
+};
+
+export const MODERATION_ACTION_LABELS: Record<ModerationActionName, string> = {
+  approve: "Approve",
+  hide: "Hide",
+  remove: "Remove",
+  shadowban: "Shadowban author",
+  ban: "Ban author",
+};
 
 export interface LookedUpUser {
   id: string;
@@ -100,6 +220,21 @@ export interface LookedUpUser {
   status: string;
   trustLevel: number;
   karma: number;
+  bannedUntil?: string | null;
+  banReason?: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserRow {
+  id: string;
+  handle: string | null;
+  role: string;
+  status: string;
+  trustLevel: number;
+  bannedUntil: string | null;
+  banReason: string | null;
+  campusName: string | null;
+  updatedAt: string;
   createdAt: string;
 }
 
@@ -164,10 +299,22 @@ export interface AuditLogRow {
 
 export type { CampusDetail, CampusSummary, MeProfile };
 
-export const ADMIN_ROLES = new Set(["super_admin", "staff", "data_editor", "campus_mod"]);
+export const ADMIN_ROLES = new Set<string>(ADMIN_ACCESS.panel);
+
+/**
+ * Whether to show the dashboard. This is only UI: every /admin API route checks the role and
+ * status again on the server, so a non-admin who forces the page open gets no data.
+ */
+export function canOpenAdminPanel(user: { role: string; status: string } | null): boolean {
+  return Boolean(user && user.status === "active" && hasAdminRole(user.role, "panel"));
+}
 
 export function isStaffRole(role?: string | null): boolean {
-  return role === "super_admin" || role === "staff";
+  return hasAdminRole(role ?? "", "staff");
+}
+
+export function isModeratorRole(role?: string | null): boolean {
+  return hasAdminRole(role ?? "", "moderation");
 }
 
 export function isDataEditorOrStaff(role?: string | null): boolean {

@@ -1,8 +1,6 @@
-import { createHash } from "node:crypto";
 import { computeEmailHmac } from "@bbhub/auth";
 import { runIngestion } from "@bbhub/campus-data";
 import {
-  adminBulkModerationSchema,
   adminCampusMergeSchema,
   adminCampusModuleToggleSchema,
   adminCampusPatchSchema,
@@ -11,21 +9,26 @@ import {
   adminImportRunSchema,
   adminLegalRevealApproveSchema,
   adminLegalRevealRequestSchema,
-  adminModerationDecisionSchema,
   adminUserUpdateSchema,
+  adminUsersListQuerySchema,
   adminVerificationDecisionSchema,
 } from "@bbhub/contracts";
 import { getDb, schema, uuidv7 } from "@bbhub/db";
 import { zValidator } from "@hono/zod-validator";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getSecrets, toCampusSummary } from "../lib/dto.js";
+import { hasAdminRole } from "@bbhub/config";
+import { writeAudit as writeAuditRow } from "../lib/admin-scope.js";
 import { type ActorContext, type ApiEnv, requireAdmin } from "../lib/middleware.js";
+import { recordModerationEvent } from "../lib/moderation-events.js";
+import { adminModerationRoute } from "./admin-moderation.js";
 
 export const adminRoute = new Hono<ApiEnv>();
 
-adminRoute.use("*", requireAdmin);
+adminRoute.use("*", requireAdmin());
+adminRoute.route("/moderation", adminModerationRoute);
 
 function getModCampusScope(actor: ActorContext): string | null {
   if (actor.role === "super_admin" || actor.role === "staff" || actor.role === "data_editor") {
@@ -38,122 +41,8 @@ function isStaffOnly(actor: ActorContext): boolean {
   return actor.role === "super_admin" || actor.role === "staff";
 }
 
-function opaqueAuthorNumber(authorId: string): string {
-  return `Author #${createHash("sha256").update(authorId).digest("hex").slice(0, 6).toUpperCase()}`;
-}
-
-async function writeAudit(params: {
-  actorId: string;
-  action: string;
-  targetType: string;
-  targetId: string;
-  before?: unknown;
-  after?: unknown;
-  reason: string;
-  ipHash: string;
-}) {
-  const db = getDb();
-  await db.insert(schema.auditLog).values({
-    id: uuidv7(),
-    actorId: params.actorId,
-    action: params.action,
-    targetType: params.targetType,
-    targetId: params.targetId,
-    before: params.before ?? null,
-    after: params.after ?? null,
-    reason: params.reason,
-    ipHash: params.ipHash,
-  });
-}
-
-async function applyReportAction(
-  reportId: string,
-  action: "dismiss" | "hold" | "remove" | "warn_author" | "ban_author" | "shadowban_author",
-  actor: ActorContext,
-  reason: string,
-  ipHash: string,
-): Promise<boolean> {
-  const db = getDb();
-  const [rep] = await db
-    .select()
-    .from(schema.reports)
-    .where(eq(schema.reports.id, reportId))
-    .limit(1);
-  if (!rep) return false;
-
-  const scope = getModCampusScope(actor);
-  if (scope && rep.campusId !== scope) {
-    throw new Error("Campus mod cannot act outside assigned campus");
-  }
-
-  await db
-    .update(schema.reports)
-    .set({
-      status: action === "dismiss" ? "dismissed" : "upheld",
-      handledBy: actor.userId,
-      handledAt: new Date(),
-    })
-    .where(eq(schema.reports.id, reportId));
-
-  if (action === "hold" || action === "remove") {
-    const targetStatus = action === "hold" ? "held" : "removed";
-    if (rep.targetType === "post") {
-      await db
-        .update(schema.posts)
-        .set({ status: targetStatus })
-        .where(eq(schema.posts.id, rep.targetId));
-    } else {
-      await db
-        .update(schema.comments)
-        .set({ status: targetStatus })
-        .where(eq(schema.comments.id, rep.targetId));
-    }
-  }
-
-  if (action === "ban_author" || action === "shadowban_author" || action === "warn_author") {
-    let authorId: string | null = null;
-    if (rep.targetType === "post") {
-      const [p] = await db
-        .select({ authorId: schema.posts.authorId })
-        .from(schema.posts)
-        .where(eq(schema.posts.id, rep.targetId))
-        .limit(1);
-      authorId = p?.authorId ?? null;
-    } else {
-      const [cm] = await db
-        .select({ authorId: schema.comments.authorId })
-        .from(schema.comments)
-        .where(eq(schema.comments.id, rep.targetId))
-        .limit(1);
-      authorId = cm?.authorId ?? null;
-    }
-
-    if (authorId) {
-      const nextStatus =
-        action === "ban_author"
-          ? "banned"
-          : action === "shadowban_author"
-            ? "shadowbanned"
-            : "limited";
-      await db
-        .update(schema.users)
-        .set({ status: nextStatus, updatedAt: new Date() })
-        .where(eq(schema.users.id, authorId));
-    }
-  }
-
-  await writeAudit({
-    actorId: actor.userId,
-    action: `moderation.${action}`,
-    targetType: rep.targetType,
-    targetId: rep.targetId,
-    before: { status: rep.status, reason: rep.reason },
-    after: { action },
-    reason,
-    ipHash,
-  });
-
-  return true;
+function writeAudit(params: Parameters<typeof writeAuditRow>[1]) {
+  return writeAuditRow(getDb(), params);
 }
 
 adminRoute.get("/campuses", async (c) => {
@@ -517,130 +406,7 @@ adminRoute.post(
   },
 );
 
-adminRoute.get("/reports", async (c) => {
-  const actor = c.get("actor")!;
-  const scope = getModCampusScope(actor);
-  const db = getDb();
-  const rows = await db
-    .select({
-      id: schema.reports.id,
-      campusId: schema.reports.campusId,
-      campusName: schema.campuses.name,
-      targetType: schema.reports.targetType,
-      targetId: schema.reports.targetId,
-      reason: schema.reports.reason,
-      detail: schema.reports.detail,
-      weight: schema.reports.weight,
-      status: schema.reports.status,
-      createdAt: schema.reports.createdAt,
-    })
-    .from(schema.reports)
-    .innerJoin(schema.campuses, eq(schema.campuses.id, schema.reports.campusId))
-    .where(scope ? eq(schema.reports.campusId, scope) : undefined)
-    .orderBy(desc(schema.reports.weight), desc(schema.reports.createdAt))
-    .limit(100);
-
-  return c.json({ reports: rows });
-});
-
-/** Returns the reported author's other content keyed by opaque internal number ONLY (never userId/handle) */
-adminRoute.get("/reports/:id/author-history", async (c) => {
-  const id = c.req.param("id");
-  const actor = c.get("actor")!;
-  const scope = getModCampusScope(actor);
-  const db = getDb();
-
-  const [rep] = await db.select().from(schema.reports).where(eq(schema.reports.id, id)).limit(1);
-  if (!rep) return c.json({ error: "Report not found" }, 404);
-  if (scope && rep.campusId !== scope) return c.json({ error: "Forbidden" }, 403);
-
-  let authorId: string | null = null;
-  if (rep.targetType === "post") {
-    const [p] = await db
-      .select({ authorId: schema.posts.authorId })
-      .from(schema.posts)
-      .where(eq(schema.posts.id, rep.targetId))
-      .limit(1);
-    authorId = p?.authorId ?? null;
-  } else {
-    const [cm] = await db
-      .select({ authorId: schema.comments.authorId })
-      .from(schema.comments)
-      .where(eq(schema.comments.id, rep.targetId))
-      .limit(1);
-    authorId = cm?.authorId ?? null;
-  }
-
-  if (!authorId) return c.json({ authorRef: null, posts: [], comments: [] });
-
-  const [otherPosts, otherComments] = await Promise.all([
-    db
-      .select({
-        id: schema.posts.id,
-        title: schema.posts.title,
-        body: schema.posts.body,
-        status: schema.posts.status,
-        createdAt: schema.posts.createdAt,
-      })
-      .from(schema.posts)
-      .where(and(eq(schema.posts.authorId, authorId), eq(schema.posts.campusId, rep.campusId)))
-      .orderBy(desc(schema.posts.createdAt))
-      .limit(20),
-    db
-      .select({
-        id: schema.comments.id,
-        body: schema.comments.body,
-        status: schema.comments.status,
-        createdAt: schema.comments.createdAt,
-      })
-      .from(schema.comments)
-      .where(
-        and(eq(schema.comments.authorId, authorId), eq(schema.comments.campusId, rep.campusId)),
-      )
-      .orderBy(desc(schema.comments.createdAt))
-      .limit(20),
-  ]);
-
-  return c.json({
-    authorRef: opaqueAuthorNumber(authorId),
-    posts: otherPosts,
-    comments: otherComments,
-  });
-});
-
-adminRoute.post(
-  "/reports/:id/decide",
-  zValidator("json", adminModerationDecisionSchema),
-  async (c) => {
-    const id = c.req.param("id");
-    const input = c.req.valid("json");
-    const actor = c.get("actor")!;
-    const ok = await applyReportAction(id, input.action, actor, input.reason, c.get("ipHash"));
-    if (!ok) return c.json({ error: "Report not found" }, 404);
-    return c.json({ ok: true });
-  },
-);
-
-adminRoute.post("/reports/bulk", zValidator("json", adminBulkModerationSchema), async (c) => {
-  const input = c.req.valid("json");
-  const actor = c.get("actor")!;
-  let processed = 0;
-  for (const reportId of input.reportIds) {
-    const ok = await applyReportAction(
-      reportId,
-      input.action,
-      actor,
-      input.reason,
-      c.get("ipHash"),
-    );
-    if (ok) processed += 1;
-  }
-  return c.json({ ok: true, processed });
-});
-
-adminRoute.get("/users/lookup", async (c) => {
-  const actor = c.get("actor")!;
-  if (!isStaffOnly(actor)) return c.json({ error: "Staff only" }, 403);
+adminRoute.get("/users/lookup", requireAdmin("staff"), async (c) => {
   const q = (c.req.query("q") ?? "").trim();
   if (!q) return c.json({ user: null });
 
@@ -654,6 +420,8 @@ adminRoute.get("/users/lookup", async (c) => {
       status: schema.users.status,
       trustLevel: schema.users.trustLevel,
       karma: schema.users.karma,
+      bannedUntil: schema.users.bannedUntil,
+      banReason: schema.users.banReason,
       createdAt: schema.users.createdAt,
     })
     .from(schema.users)
@@ -667,40 +435,161 @@ adminRoute.get("/users/lookup", async (c) => {
   return c.json({ user: user ?? null });
 });
 
-adminRoute.patch("/users/:id", zValidator("json", adminUserUpdateSchema), async (c) => {
-  const actor = c.get("actor")!;
-  if (!isStaffOnly(actor)) return c.json({ error: "Staff only" }, 403);
-  const id = c.req.param("id");
-  const input = c.req.valid("json");
-  const db = getDb();
+const USERS_PAGE_SIZE = 25;
 
-  const [before] = await db.select().from(schema.users).where(eq(schema.users.id, id)).limit(1);
-  if (!before) return c.json({ error: "User not found" }, 404);
+/** Staff list of sanctioned accounts or the admin team, newest change first. */
+adminRoute.get(
+  "/users",
+  requireAdmin("staff"),
+  zValidator("query", adminUsersListQuerySchema),
+  async (c) => {
+    const { view, page } = c.req.valid("query");
+    const db = getDb();
+    const where =
+      view === "sanctioned" ? ne(schema.users.status, "active") : ne(schema.users.role, "user");
+    const rows = await db
+      .select({
+        id: schema.users.id,
+        handle: schema.users.handle,
+        role: schema.users.role,
+        status: schema.users.status,
+        trustLevel: schema.users.trustLevel,
+        bannedUntil: schema.users.bannedUntil,
+        banReason: schema.users.banReason,
+        updatedAt: schema.users.updatedAt,
+        createdAt: schema.users.createdAt,
+        campusName: sql<string | null>`(
+          SELECT c.name FROM memberships m JOIN campuses c ON c.id = m.campus_id
+          WHERE m.user_id = "users"."id" ORDER BY m.is_primary DESC LIMIT 1)`,
+        total: sql<number>`count(*) OVER ()::int`,
+      })
+      .from(schema.users)
+      .where(where)
+      .orderBy(desc(schema.users.updatedAt))
+      .limit(USERS_PAGE_SIZE)
+      .offset((page - 1) * USERS_PAGE_SIZE);
 
-  const [after] = await db
-    .update(schema.users)
-    .set({
-      role: input.role ?? before.role,
-      status: input.status ?? before.status,
-      trustLevel: input.trustLevel ?? before.trustLevel,
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.users.id, id))
-    .returning();
+    c.header("Cache-Control", "private, no-store");
+    return c.json({
+      view,
+      page,
+      pageSize: USERS_PAGE_SIZE,
+      total: rows[0]?.total ?? 0,
+      users: rows.map(({ total: _total, ...u }) => u),
+    });
+  },
+);
 
-  await writeAudit({
-    actorId: actor.userId,
-    action: "user.update",
-    targetType: "user",
-    targetId: id,
-    before: { role: before.role, status: before.status, trustLevel: before.trustLevel },
-    after: { role: after!.role, status: after!.status, trustLevel: after!.trustLevel },
-    reason: input.reason,
-    ipHash: c.get("ipHash"),
-  });
+const STATUS_DECISIONS: Record<string, string> = {
+  banned: "ban",
+  shadowbanned: "shadowban",
+  limited: "limit",
+  active: "reinstate",
+};
 
-  return c.json({ ok: true });
-});
+adminRoute.patch(
+  "/users/:id",
+  requireAdmin("staff"),
+  zValidator("json", adminUserUpdateSchema),
+  async (c) => {
+    const actor = c.get("actor")!;
+    const id = c.req.param("id");
+    const input = c.req.valid("json");
+    const db = getDb();
+
+    if (id === actor.userId && (input.role !== undefined || input.status !== undefined)) {
+      return c.json({ error: "You can't change your own role or status." }, 403);
+    }
+
+    const outcome = await db.transaction(async (tx) => {
+      const [before] = await tx
+        .select()
+        .from(schema.users)
+        .where(eq(schema.users.id, id))
+        .for("update");
+      if (!before) return { error: "User not found", status: 404 as const };
+
+      // Only a super_admin may touch staff-level accounts or hand out staff-level roles.
+      const touchesStaff =
+        hasAdminRole(before.role, "staff") || (input.role && hasAdminRole(input.role, "staff"));
+      if (touchesStaff && actor.role !== "super_admin" && (input.role || input.status)) {
+        return { error: "Only a super admin can change staff accounts.", status: 403 as const };
+      }
+
+      const role = input.role ?? before.role;
+      const status = input.status ?? before.status;
+      const statusChanged = status !== before.status;
+      const now = new Date();
+      const sanction =
+        status === "banned" || status === "shadowbanned"
+          ? {
+              bannedUntil:
+                status === "banned" && input.banDays
+                  ? new Date(now.getTime() + input.banDays * 86_400_000)
+                  : statusChanged || input.banDays !== undefined
+                    ? null
+                    : before.bannedUntil,
+              banReason:
+                statusChanged || input.banDays !== undefined ? input.reason : before.banReason,
+            }
+          : { bannedUntil: null, banReason: null };
+
+      const [after] = await tx
+        .update(schema.users)
+        .set({
+          role,
+          status,
+          trustLevel: input.trustLevel ?? before.trustLevel,
+          ...sanction,
+          updatedAt: now,
+        })
+        .where(eq(schema.users.id, id))
+        .returning();
+
+      const snapshot = (u: typeof before) => ({
+        role: u.role,
+        status: u.status,
+        trustLevel: u.trustLevel,
+        bannedUntil: u.bannedUntil?.toISOString() ?? null,
+      });
+      const [primary] = await tx
+        .select({ campusId: schema.memberships.campusId })
+        .from(schema.memberships)
+        .where(eq(schema.memberships.userId, id))
+        .orderBy(desc(schema.memberships.isPrimary))
+        .limit(1);
+
+      await recordModerationEvent(tx, {
+        campusId: primary?.campusId ?? null,
+        targetType: "user",
+        targetId: id,
+        source: "human",
+        decision: statusChanged
+          ? (STATUS_DECISIONS[status] ?? status)
+          : role !== before.role
+            ? "role_change"
+            : "account_update",
+        actorId: actor.userId,
+        reason: input.reason,
+        details: { before: snapshot(before), after: snapshot(after!) },
+      });
+      await writeAuditRow(tx, {
+        actorId: actor.userId,
+        action: "user.update",
+        targetType: "user",
+        targetId: id,
+        before: snapshot(before),
+        after: snapshot(after!),
+        reason: input.reason,
+        ipHash: c.get("ipHash"),
+      });
+      return { ok: true as const };
+    });
+
+    if ("error" in outcome) return c.json({ error: outcome.error }, outcome.status);
+    return c.json({ ok: true });
+  },
+);
 
 adminRoute.get("/drops", async (c) => {
   const actor = c.get("actor")!;
@@ -1020,12 +909,8 @@ adminRoute.get("/growth", async (c) => {
   });
 });
 
-adminRoute.get("/audit", async (c) => {
-  const actor = c.get("actor")!;
-  if (!isStaffOnly(actor)) return c.json({ error: "Staff only" }, 403);
+adminRoute.get("/audit", requireAdmin("staff"), async (c) => {
   const db = getDb();
   const logs = await db.select().from(schema.auditLog).orderBy(desc(schema.auditLog.at)).limit(100);
   return c.json({ logs });
 });
-
-void inArray;

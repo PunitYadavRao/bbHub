@@ -128,19 +128,29 @@ export const presetAvatars = pgTable("preset_avatars", {
   sortOrder: integer("sort_order").notNull().default(0),
 });
 
-export const users = pgTable("users", {
-  id: uuid("id").primaryKey(),
-  emailHmac: text("email_hmac").notNull().unique(),
-  handle: citext("handle").unique(),
-  avatarId: text("avatar_id").references(() => presetAvatars.id),
-  role: text("role").notNull().default("user"), // super_admin | staff | data_editor | campus_mod | user
-  status: text("status").notNull().default("active"), // active | limited | shadowbanned | banned
-  trustLevel: integer("trust_level").notNull().default(0),
-  karma: integer("karma").notNull().default(0),
-  isOfficial: boolean("is_official").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey(),
+    emailHmac: text("email_hmac").notNull().unique(),
+    handle: citext("handle").unique(),
+    avatarId: text("avatar_id").references(() => presetAvatars.id),
+    role: text("role").notNull().default("user"), // super_admin | staff | data_editor | campus_mod | user
+    status: text("status").notNull().default("active"), // active | limited | shadowbanned | banned
+    trustLevel: integer("trust_level").notNull().default(0),
+    karma: integer("karma").notNull().default(0),
+    isOfficial: boolean("is_official").notNull().default(false),
+    bannedUntil: timestamp("banned_until", { withTimezone: true }), // null with status "banned" = permanent
+    banReason: text("ban_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("users_sanctioned_idx")
+      .on(table.status)
+      .where(sql`${table.status} <> 'active'`),
+  ],
+);
 
 export const sessions = pgTable(
   "sessions",
@@ -253,6 +263,9 @@ export const posts = pgTable(
     hot: doublePrecision("hot").notNull().default(0),
     commentCount: integer("comment_count").notNull().default(0),
     status: text("status").notNull().default("visible"), // visible | processing | held | removed
+    moderationStatus: text("moderation_status").notNull().default("approved"), // approved | reported | hidden | removed
+    reportCount: integer("report_count").notNull().default(0), // open reports awaiting review
+    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
     moderationFlags: jsonb("moderation_flags").$type<Record<string, unknown>>(),
     idempotencyKey: text("idempotency_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -268,6 +281,9 @@ export const posts = pgTable(
     uniqueIndex("posts_author_idempotency_uidx")
       .on(table.authorId, table.idempotencyKey)
       .where(sql`${table.idempotencyKey} IS NOT NULL`),
+    index("posts_moderation_queue_idx")
+      .on(table.moderationStatus, table.reportCount.desc())
+      .where(sql`${table.moderationStatus} IN ('reported', 'hidden')`),
   ],
 );
 
@@ -309,6 +325,9 @@ export const comments = pgTable(
     down: integer("down").notNull().default(0),
     depth: integer("depth").notNull().default(0), // 0..2
     status: text("status").notNull().default("visible"), // visible | held | removed
+    moderationStatus: text("moderation_status").notNull().default("approved"), // approved | reported | hidden | removed
+    reportCount: integer("report_count").notNull().default(0), // open reports awaiting review
+    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -316,6 +335,9 @@ export const comments = pgTable(
       .on(table.postId, table.createdAt)
       .where(sql`${table.status} = 'visible'`),
     index("comments_author_idx").on(table.authorId),
+    index("comments_moderation_queue_idx")
+      .on(table.moderationStatus, table.reportCount.desc())
+      .where(sql`${table.moderationStatus} IN ('reported', 'hidden')`),
   ],
 );
 
@@ -349,15 +371,23 @@ export const reports = pgTable(
     reporterId: uuid("reporter_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    reason: text("reason").notNull(),
-    detail: text("detail"),
+    reason: text("reason").notNull(), // REPORT_REASONS in @bbhub/config
+    detail: text("detail"), // the reporter's optional note
     weight: real("weight").notNull().default(1),
     status: text("status").notNull().default("open"), // open | upheld | dismissed
     handledBy: uuid("handled_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     handledAt: timestamp("handled_at", { withTimezone: true }),
   },
-  (table) => [index("reports_campus_status_idx").on(table.campusId, table.status)],
+  (table) => [
+    index("reports_campus_status_idx").on(table.campusId, table.status),
+    uniqueIndex("reports_reporter_target_uidx").on(
+      table.reporterId,
+      table.targetType,
+      table.targetId,
+    ),
+    index("reports_target_idx").on(table.targetType, table.targetId),
+  ],
 );
 
 export const drops = pgTable(
@@ -408,6 +438,39 @@ export const auditLog = pgTable(
     at: timestamp("at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("audit_log_at_idx").on(table.at.desc())],
+);
+
+/**
+ * Append-only record of every moderation decision: the model's verdict on new content,
+ * system transitions (report threshold, auto-hide, ban expiry) and every human action.
+ * Admin-only. Item-level events never carry the author's id.
+ */
+export const moderationEvents = pgTable(
+  "moderation_events",
+  {
+    id: uuid("id").primaryKey(), // UUIDv7
+    campusId: uuid("campus_id").references(() => campuses.id, { onDelete: "cascade" }),
+    targetType: text("target_type").notNull(), // post | comment | user
+    targetId: uuid("target_id").notNull(),
+    source: text("source").notNull(), // model | system | human
+    modelName: text("model_name"),
+    modelVersion: text("model_version"),
+    scores: jsonb("scores").$type<Record<string, number>>(),
+    decision: text("decision").notNull(),
+    actorId: uuid("actor_id"), // the admin, for human events
+    reason: text("reason"),
+    details: jsonb("details").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("moderation_events_target_idx").on(
+      table.targetType,
+      table.targetId,
+      table.createdAt.desc(),
+    ),
+    index("moderation_events_created_idx").on(table.createdAt.desc()),
+    index("moderation_events_decision_idx").on(table.decision, table.createdAt.desc()),
+  ],
 );
 
 // ---------------------------------------------------------------------------

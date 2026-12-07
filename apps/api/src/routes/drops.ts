@@ -1,13 +1,19 @@
 import { CACHE_HEADERS } from "@bbhub/config";
 import { getDb, schema, uuidv7 } from "@bbhub/db";
-import { moderateContent } from "@bbhub/moderation";
 import { computeHotScore } from "@bbhub/ranking";
 import { zValidator } from "@hono/zod-validator";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { getSecrets, toPostCardDto } from "../lib/dto.js";
+import { toPostCardDto } from "../lib/dto.js";
 import { type ApiEnv, assertCampusMember, requireVerified } from "../lib/middleware.js";
+import {
+  initialModerationState,
+  moderateText,
+  moderationFlags,
+  recordModelDecision,
+} from "../lib/moderate.js";
+import { visibleToViewer } from "../lib/visibility.js";
 
 export const dropsRoute = new Hono<ApiEnv>();
 
@@ -73,6 +79,7 @@ dropsRoute.get("/active", async (c) => {
           and(
             eq(schema.posts.kind, "drop_answer"),
             eq(schema.posts.status, "visible"),
+            visibleToViewer(schema.posts.authorId, c.get("actor")?.userId),
             campus ? eq(schema.posts.campusId, campus.id) : undefined,
           ),
         )
@@ -112,10 +119,7 @@ dropsRoute.post(
     const [drop] = await db.select().from(schema.drops).where(eq(schema.drops.id, dropId)).limit(1);
     if (!drop) return c.json({ error: "Drop not found" }, 404);
 
-    const mod = await moderateContent({
-      text: body,
-      openAiApiKey: getSecrets().openAiKey || undefined,
-    });
+    const mod = await moderateText(body);
 
     const postId = uuidv7();
     const now = new Date();
@@ -134,9 +138,11 @@ dropsRoute.post(
       title: drop.question,
       body,
       hot,
-      status: mod.action === "hold" ? "held" : "visible",
+      ...initialModerationState(mod, now),
+      moderationFlags: moderationFlags(mod),
       createdAt: now,
     });
+    await recordModelDecision(db, mod, { campusId, targetType: "post", targetId: postId });
 
     return c.json({ ok: true, postId }, 201);
   },

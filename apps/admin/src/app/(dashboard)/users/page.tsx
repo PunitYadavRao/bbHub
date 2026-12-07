@@ -1,7 +1,7 @@
 "use client";
 
-import { TRUST_LEVELS, USER_ROLES, USER_STATUSES } from "@bbhub/config";
-import React, { useState } from "react";
+import { MODERATION_CONFIG, TRUST_LEVELS, USER_ROLES, USER_STATUSES } from "@bbhub/config";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   RiGroupLine,
   RiLock2Line,
@@ -10,9 +10,22 @@ import {
   RiShieldCheckLine,
 } from "react-icons/ri";
 import { useAdmin } from "@/components/admin-context";
+import { DataTablePagination } from "@/components/data-table-pagination";
 import { useToast } from "@/components/toast";
-import { EmptyState, StatusBadge } from "@/components/ui";
-import { type LookedUpUser, adminApi, formatDateTime, isStaffRole } from "@/lib/api";
+import { AuditActionModal, EmptyState, StatusBadge, TableSkeleton } from "@/components/ui";
+import {
+  type AdminUserRow,
+  type LookedUpUser,
+  adminApi,
+  formatDateTime,
+  isStaffRole,
+} from "@/lib/api";
+
+type ListView = "sanctioned" | "team";
+
+function statusVariant(status: string) {
+  return status === "active" ? "success" : status === "limited" ? "warning" : "error";
+}
 
 export default function UsersPage() {
   const { user, auditReason } = useAdmin();
@@ -28,8 +41,60 @@ export default function UsersPage() {
   const [trustLevel, setTrustLevel] = useState(0);
   const [reason, setReason] = useState(auditReason);
   const [saving, setSaving] = useState(false);
+  const [banDays, setBanDays] = useState("7");
+
+  const [view, setView] = useState<ListView>("sanctioned");
+  const [page, setPage] = useState(1);
+  const [list, setList] = useState<{
+    total: number;
+    pageSize: number;
+    users: AdminUserRow[];
+  } | null>(null);
+  const [lifting, setLifting] = useState<AdminUserRow | null>(null);
+  const [liftBusy, setLiftBusy] = useState(false);
 
   const staff = isStaffRole(user?.role);
+
+  const loadList = useCallback(async () => {
+    if (!staff) return;
+    try {
+      setList(await adminApi(`/admin/users?view=${view}&page=${page}`));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't load users");
+    }
+  }, [staff, view, page, toast]);
+
+  useEffect(() => {
+    void loadList();
+  }, [loadList]);
+
+  function openUser(u: LookedUpUser) {
+    setLookedUp(u);
+    setRole(u.role);
+    setStatus(u.status);
+    setTrustLevel(u.trustLevel);
+    setReason(auditReason);
+    setBanDays("7");
+    setSearchedOnce(true);
+  }
+
+  async function liftSanction(reasonText: string) {
+    if (!lifting) return;
+    setLiftBusy(true);
+    try {
+      await adminApi(`/admin/users/${lifting.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "active", reason: reasonText }),
+      });
+      toast.success("Sanction lifted");
+      setLifting(null);
+      await loadList();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't lift the sanction");
+    } finally {
+      setLiftBusy(false);
+    }
+  }
 
   async function handleLookup(e: React.FormEvent) {
     e.preventDefault();
@@ -41,12 +106,7 @@ export default function UsersPage() {
         `/admin/users/lookup?q=${encodeURIComponent(query.trim())}`,
       );
       setLookedUp(res.user);
-      if (res.user) {
-        setRole(res.user.role);
-        setStatus(res.user.status);
-        setTrustLevel(res.user.trustLevel);
-        setReason(auditReason);
-      }
+      if (res.user) openUser(res.user);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "User lookup failed");
     } finally {
@@ -65,11 +125,15 @@ export default function UsersPage() {
           role,
           status,
           trustLevel: Number(trustLevel),
+          ...(status === "banned" && (status !== lookedUp.status || banDays !== "keep")
+            ? { banDays: banDays === "permanent" ? null : Number(banDays) }
+            : {}),
           reason: reason.trim(),
         }),
       });
       setLookedUp({ ...lookedUp, role, status, trustLevel: Number(trustLevel) });
       toast.success("User role, status & trust level updated");
+      await loadList();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update user");
     } finally {
@@ -249,6 +313,44 @@ export default function UsersPage() {
                 </div>
               </div>
 
+              {status === "banned" && (
+                <div>
+                  <label
+                    htmlFor="ban-days"
+                    style={{
+                      display: "block",
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: "var(--admin-text-3)",
+                      marginBottom: 6,
+                    }}
+                  >
+                    Ban length
+                  </label>
+                  <select
+                    id="ban-days"
+                    value={banDays}
+                    onChange={(e) => setBanDays(e.target.value)}
+                    className="kr-select"
+                  >
+                    {lookedUp.status === "banned" && (
+                      <option value="keep">
+                        Keep current (
+                        {lookedUp.bannedUntil
+                          ? `until ${formatDateTime(lookedUp.bannedUntil)}`
+                          : "permanent"}
+                        )
+                      </option>
+                    )}
+                    {MODERATION_CONFIG.banDurationsDays.map((d) => (
+                      <option key={String(d)} value={d === null ? "permanent" : String(d)}>
+                        {d === null ? "Permanent" : d === 1 ? "1 day" : `${d} days`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label
                   style={{
@@ -309,6 +411,23 @@ export default function UsersPage() {
                   {lookedUp.karma}
                 </span>
               </div>
+              {lookedUp.status !== "active" && (
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <span style={{ color: "var(--admin-text-3)" }}>Sanction</span>
+                  <span style={{ textAlign: "right" }}>
+                    {lookedUp.status === "banned"
+                      ? lookedUp.bannedUntil
+                        ? `Banned until ${formatDateTime(lookedUp.bannedUntil)}`
+                        : "Banned permanently"
+                      : lookedUp.status}
+                    {lookedUp.banReason && (
+                      <span style={{ display: "block", color: "var(--admin-text-3)" }}>
+                        {lookedUp.banReason}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span style={{ color: "var(--admin-text-3)" }}>Created</span>
                 <span>{formatDateTime(lookedUp.createdAt)}</span>
@@ -317,6 +436,125 @@ export default function UsersPage() {
           </div>
         </div>
       )}
+
+      <div className="kr-table-wrapper" style={{ marginTop: 20 }}>
+        <div className="kr-table-header">
+          <div className="kr-tabs">
+            {(
+              [
+                { key: "sanctioned", label: "Sanctioned" },
+                { key: "team", label: "Admin team" },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                className={`kr-tab${view === t.key ? " active" : ""}`}
+                onClick={() => {
+                  setView(t.key);
+                  setPage(1);
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--admin-text-3)" }}>
+            {list?.total ?? 0} accounts
+          </span>
+        </div>
+        {!list ? (
+          <TableSkeleton rows={4} />
+        ) : list.users.length === 0 ? (
+          <EmptyState
+            icon={<RiGroupLine size={38} />}
+            title={view === "sanctioned" ? "No sanctioned accounts" : "No admin team yet"}
+            sub={
+              view === "sanctioned"
+                ? "Banned, shadowbanned and limited accounts show here."
+                : "Accounts with a role other than user show here."
+            }
+          />
+        ) : (
+          <div className="kr-table-scroll">
+            <table className="kr-table">
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Campus</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Until / reason</th>
+                  <th>Changed</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {list.users.map((u) => (
+                  <tr key={u.id}>
+                    <td className="font-mono" style={{ fontSize: 12 }}>
+                      {u.handle ? `@${u.handle}` : `${u.id.slice(0, 8)}…`}
+                    </td>
+                    <td style={{ fontSize: 12 }}>{u.campusName ?? "—"}</td>
+                    <td style={{ fontSize: 12 }}>{u.role}</td>
+                    <td>
+                      <StatusBadge label={u.status} variant={statusVariant(u.status)} />
+                    </td>
+                    <td style={{ fontSize: 12, maxWidth: 260 }}>
+                      {u.status === "banned" && (
+                        <div>{u.bannedUntil ? formatDateTime(u.bannedUntil) : "Permanent"}</div>
+                      )}
+                      {u.banReason && (
+                        <div style={{ color: "var(--admin-text-3)" }}>{u.banReason}</div>
+                      )}
+                    </td>
+                    <td style={{ fontSize: 12 }}>{formatDateTime(u.updatedAt)}</td>
+                    <td>
+                      <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
+                        <button
+                          type="button"
+                          className="kr-btn kr-btn-sm"
+                          onClick={() => openUser({ ...u, karma: 0 })}
+                        >
+                          Edit
+                        </button>
+                        {u.status !== "active" && (
+                          <button
+                            type="button"
+                            className="kr-btn kr-btn-sm kr-btn-primary"
+                            onClick={() => setLifting(u)}
+                          >
+                            Lift
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {list && list.total > 0 && (
+          <DataTablePagination
+            page={page}
+            pageSize={list.pageSize}
+            total={list.total}
+            onPageChange={setPage}
+          />
+        )}
+      </div>
+
+      <AuditActionModal
+        open={Boolean(lifting)}
+        onClose={() => setLifting(null)}
+        title="Lift sanction"
+        description={`Sets ${lifting?.handle ? `@${lifting.handle}` : "this account"} back to active and clears the ban.`}
+        confirmLabel="Lift"
+        defaultReason={auditReason}
+        busy={liftBusy}
+        onConfirm={liftSanction}
+      />
     </div>
   );
 }

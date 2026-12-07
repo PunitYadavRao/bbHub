@@ -19,7 +19,7 @@ try {
   const rlsTables = await adminSql`
     SELECT relname, relrowsecurity
     FROM pg_class
-    WHERE relname IN ('posts', 'comments', 'memberships', 'verification_requests')
+    WHERE relname IN ('posts', 'comments', 'memberships', 'verification_requests', 'moderation_events')
   `;
 
   for (const row of rlsTables) {
@@ -34,6 +34,16 @@ try {
 
     const memberships = await tx`SELECT id FROM memberships`;
     assert.equal(memberships.length, 0, "Anon role must not read memberships");
+
+    const events = await tx`SELECT id FROM moderation_events`;
+    assert.equal(events.length, 0, "Anon role must not read moderation events");
+
+    const shadowbanned = await tx`
+      SELECT p.id FROM posts p JOIN users u ON u.id = p.author_id WHERE u.status = 'shadowbanned'
+      UNION ALL
+      SELECT c.id FROM comments c JOIN users u ON u.id = c.author_id WHERE u.status = 'shadowbanned'
+    `;
+    assert.equal(shadowbanned.length, 0, "Anon role must not read shadowbanned authors' content");
   });
 
   console.log("[db:rls-check] Postgres RLS policies verified green.");

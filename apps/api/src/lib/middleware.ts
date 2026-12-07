@@ -1,9 +1,11 @@
-import { hashDailyIp, hashSessionToken, isStaffRole } from "@bbhub/auth";
-import { getDb, schema } from "@bbhub/db";
-import { and, eq, gt } from "drizzle-orm";
+import { hashDailyIp, hashSessionToken } from "@bbhub/auth";
+import { type AdminAccessLevel, hasAdminRole } from "@bbhub/config";
+import { type BbhubDb, getDb, schema } from "@bbhub/db";
+import { and, eq, gt, lte } from "drizzle-orm";
 import { getCookie } from "hono/cookie";
 import type { Context, Next } from "hono";
 import { getSecrets } from "./dto.js";
+import { recordModerationEvent } from "./moderation-events.js";
 import { getHotStore } from "./store.js";
 
 export const SESSION_COOKIE_NAME = "bbhub_session";
@@ -80,16 +82,28 @@ export async function sessionMiddleware(c: Context<ApiEnv>, next: Next) {
       trustLevel: schema.users.trustLevel,
       karma: schema.users.karma,
       createdAt: schema.users.createdAt,
+      bannedUntil: schema.users.bannedUntil,
     })
     .from(schema.sessions)
     .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
     .where(and(eq(schema.sessions.tokenHash, tokenHash), gt(schema.sessions.expiresAt, now)))
     .limit(1);
 
-  const user = rows[0];
-  if (!user || user.status === "banned") {
+  const row = rows[0];
+  if (!row) {
     c.set("actor", null);
     return next();
+  }
+  const { bannedUntil, ...user } = row;
+
+  if (user.status === "banned") {
+    // A banned account acts as signed out. A ban with an end date lifts itself on the
+    // first request after it ends.
+    if (!bannedUntil || bannedUntil > now || !(await liftExpiredBan(db, user.userId, now))) {
+      c.set("actor", null);
+      return next();
+    }
+    user.status = "active";
   }
 
   const memberships = await db
@@ -129,25 +143,55 @@ export function assertCampusMember(actor: ActorContext, campusId: string): Actor
   return actor.memberships.find((m) => m.campusId === campusId) ?? null;
 }
 
-export async function requireAdmin(c: Context<ApiEnv>, next: Next) {
-  const actor = c.get("actor");
-  if (!actor) {
-    return c.json({ error: "Admin authentication required." }, 401);
-  }
+/** Returns true when this call lifted the ban (another request may have done it first). */
+async function liftExpiredBan(db: BbhubDb, userId: string, now: Date): Promise<boolean> {
+  const lifted = await db
+    .update(schema.users)
+    .set({ status: "active", bannedUntil: null, banReason: null, updatedAt: now })
+    .where(
+      and(
+        eq(schema.users.id, userId),
+        eq(schema.users.status, "banned"),
+        lte(schema.users.bannedUntil, now),
+      ),
+    )
+    .returning({ id: schema.users.id });
+  if (lifted.length === 0) return false;
+  await recordModerationEvent(db, {
+    targetType: "user",
+    targetId: userId,
+    source: "system",
+    decision: "ban_expired",
+  });
+  return true;
+}
 
-  // In production behind Cloudflare Access, also verify Cf-Access-Authenticated-User-Email header
-  if (process.env.CLOUDFLARE_ACCESS_AUD) {
-    const cfAssertion = c.req.header("cf-access-jwt-assertion");
-    if (!cfAssertion) {
-      return c.json({ error: "Cloudflare Access assertion missing." }, 403);
+/**
+ * The one server-side gate for every /admin route. The actor's role and status were read
+ * from the database by sessionMiddleware on this request, so hiding UI is never what
+ * protects admin data. `level` narrows who may pass (see ADMIN_ACCESS in @bbhub/config).
+ */
+export function requireAdmin(level: AdminAccessLevel = "panel") {
+  return async (c: Context<ApiEnv>, next: Next) => {
+    const actor = c.get("actor");
+    if (!actor) {
+      return c.json({ error: "Admin authentication required." }, 401);
     }
-  }
 
-  if (!isStaffRole(actor.role) && actor.role !== "campus_mod") {
-    return c.json({ error: "Insufficient permissions." }, 403);
-  }
+    // In production behind Cloudflare Access, also require the Access assertion header.
+    if (process.env.CLOUDFLARE_ACCESS_AUD) {
+      const cfAssertion = c.req.header("cf-access-jwt-assertion");
+      if (!cfAssertion) {
+        return c.json({ error: "Cloudflare Access assertion missing." }, 403);
+      }
+    }
 
-  return next();
+    if (actor.status !== "active" || !hasAdminRole(actor.role, level)) {
+      return c.json({ error: "Insufficient permissions." }, 403);
+    }
+
+    return next();
+  };
 }
 
 export function rateLimit(bucket: string, maxRequests: number, windowSec: number) {

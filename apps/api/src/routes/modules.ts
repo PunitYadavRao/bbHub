@@ -7,14 +7,20 @@ import {
   wordleGuessInputSchema,
 } from "@bbhub/contracts";
 import { getDb, schema, uuidv7 } from "@bbhub/db";
-import { moderateContent } from "@bbhub/moderation";
 import { evaluateWordleGuess, getDailyCampusWord, wordleRowToEmoji } from "@bbhub/modules";
 import { computeBenchWarsActivityScore, computeHotScore } from "@bbhub/ranking";
 import { zValidator } from "@hono/zod-validator";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { getSecrets, toCampusSummary, toPostCardDto } from "../lib/dto.js";
+import { toCampusSummary, toPostCardDto } from "../lib/dto.js";
 import { type ApiEnv, assertCampusMember, requireVerified } from "../lib/middleware.js";
+import {
+  initialModerationState,
+  moderateText,
+  moderationFlags,
+  recordModelDecision,
+} from "../lib/moderate.js";
+import { visibleToViewer } from "../lib/visibility.js";
 
 export const modulesRoute = new Hono<ApiEnv>();
 
@@ -264,6 +270,7 @@ modulesRoute.get("/:campusSlug/issues", async (c) => {
         eq(schema.posts.campusId, campus.id),
         eq(schema.posts.kind, "issue"),
         eq(schema.posts.status, "visible"),
+        visibleToViewer(schema.posts.authorId, c.get("actor")?.userId),
       ),
     )
     .orderBy(desc(schema.posts.up), desc(schema.posts.createdAt))
@@ -332,10 +339,7 @@ modulesRoute.get("/:campusSlug/qna", async (c) => {
 
 modulesRoute.post("/:campusSlug/qna/ask", zValidator("json", qnaAskInputSchema), async (c) => {
   const input = c.req.valid("json");
-  const mod = await moderateContent({
-    text: input.question,
-    openAiApiKey: getSecrets().openAiKey || undefined,
-  });
+  const mod = await moderateText(input.question);
 
   const db = getDb();
   const id = uuidv7();
@@ -344,7 +348,8 @@ modulesRoute.post("/:campusSlug/qna/ask", zValidator("json", qnaAskInputSchema),
     campusId: input.campusId,
     question: input.question,
     applicantLabel: input.applicantLabel,
-    status: mod.action === "hold" ? "held" : "visible",
+    // Questions are not posts, so only the outcome is kept here (no moderation event).
+    status: mod.decision === "hide" ? "held" : "visible",
   });
 
   return c.json({ ok: true, id }, 201);
@@ -369,12 +374,14 @@ modulesRoute.post(
       return c.json({ error: "Only verified students of this campus can answer." }, 403);
     }
 
+    const mod = await moderateText(input.body);
     const postId = uuidv7();
     const now = new Date();
     const hot = computeHotScore({
       netWeightedVotes: 1,
       createdAtSec: Math.floor(now.getTime() / 1000),
     });
+    const initial = initialModerationState(mod, now);
 
     await db.insert(schema.posts).values({
       id: postId,
@@ -386,17 +393,25 @@ modulesRoute.post(
       title: q.question,
       body: input.body,
       hot,
-      status: "visible",
+      ...initial,
+      moderationFlags: moderationFlags(mod),
       createdAt: now,
     });
+    await recordModelDecision(db, mod, {
+      campusId: q.campusId,
+      targetType: "post",
+      targetId: postId,
+    });
 
-    await db
-      .update(schema.qnaQuestions)
-      .set({
-        answerCount: sql`${schema.qnaQuestions.answerCount} + 1`,
-        topAnswerPostId: q.topAnswerPostId ?? postId,
-      })
-      .where(eq(schema.qnaQuestions.id, q.id));
+    // A held answer doesn't count until a moderator approves it.
+    if (initial.status === "visible")
+      await db
+        .update(schema.qnaQuestions)
+        .set({
+          answerCount: sql`${schema.qnaQuestions.answerCount} + 1`,
+          topAnswerPostId: q.topAnswerPostId ?? postId,
+        })
+        .where(eq(schema.qnaQuestions.id, q.id));
 
     return c.json({ ok: true, postId }, 201);
   },

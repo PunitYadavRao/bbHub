@@ -9,11 +9,18 @@ import {
   RiSearchLine,
 } from "react-icons/ri";
 import { useAdmin } from "@/components/admin-context";
+import { ModerationEventsLog } from "@/components/moderation-events-log";
 import { useToast } from "@/components/toast";
 import { EmptyState, Modal, StatusBadge, TableSkeleton } from "@/components/ui";
-import { type AuditLogRow, adminApi, formatDateTime, isStaffRole } from "@/lib/api";
+import {
+  type AuditLogRow,
+  adminApi,
+  formatDateTime,
+  isModeratorRole,
+  isStaffRole,
+} from "@/lib/api";
 
-export default function AuditLogPage() {
+function AdminActionsLog() {
   const { user } = useAdmin();
   const toast = useToast();
 
@@ -85,14 +92,8 @@ export default function AuditLogPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Append-Only Audit Log</h1>
-          <p className="page-sub">
-            Immutable operational ledger recording every staff and moderator mutation
-          </p>
-        </div>
-        <button type="button" className="kr-btn" onClick={() => void loadLogs()}>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+        <button type="button" className="kr-btn kr-btn-sm" onClick={() => void loadLogs()}>
           <RiRefreshLine size={14} /> Refresh
         </button>
       </div>
@@ -246,6 +247,59 @@ export default function AuditLogPage() {
           </div>
         )}
       </Modal>
+    </div>
+  );
+}
+
+export default function AuditLogPage() {
+  const { user } = useAdmin();
+  const staff = isStaffRole(user?.role);
+  const moderator = isModeratorRole(user?.role);
+  const [tab, setTab] = useState<"events" | "actions">(moderator ? "events" : "actions");
+
+  if (!moderator && !staff) {
+    return (
+      <div className="kr-card">
+        <EmptyState
+          icon={<RiLock2Line size={38} />}
+          title="Moderator access required"
+          sub="The audit log is for moderators and staff."
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Audit Log</h1>
+          <p className="page-sub">
+            Every model, system and moderator decision, plus every staff change. Append-only.
+          </p>
+        </div>
+      </div>
+      <div className="kr-tabs" style={{ marginBottom: 18 }}>
+        {moderator && (
+          <button
+            type="button"
+            className={`kr-tab${tab === "events" ? " active" : ""}`}
+            onClick={() => setTab("events")}
+          >
+            Moderation events
+          </button>
+        )}
+        {staff && (
+          <button
+            type="button"
+            className={`kr-tab${tab === "actions" ? " active" : ""}`}
+            onClick={() => setTab("actions")}
+          >
+            Admin actions
+          </button>
+        )}
+      </div>
+      {tab === "events" && moderator ? <ModerationEventsLog /> : <AdminActionsLog />}
     </div>
   );
 }

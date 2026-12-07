@@ -1,14 +1,20 @@
 import { USER_ROLES } from "@bbhub/config";
 import {
-  adminBulkModerationSchema,
   adminCampusMergeSchema,
   adminCampusModuleToggleSchema,
   adminCampusPatchSchema,
   adminLegalRevealRequestSchema,
-  adminModerationDecisionSchema,
+  adminModerationActionSchema,
 } from "@bbhub/contracts";
 import { describe, expect, it } from "vitest";
-import { ADMIN_ROLES, isDataEditorOrStaff, isStaffRole, timeAgo } from "../lib/api";
+import {
+  ADMIN_ROLES,
+  canOpenAdminPanel,
+  isDataEditorOrStaff,
+  isModeratorRole,
+  isStaffRole,
+  timeAgo,
+} from "../lib/api";
 
 describe("@bbhub/admin contracts & role helpers", () => {
   it("requires audit reason for campus patches, merges, modules, bulk mod, and legal reveal", () => {
@@ -25,10 +31,24 @@ describe("@bbhub/admin contracts & role helpers", () => {
         reason: "Enable campus mess board",
       }).success,
     ).toBe(true);
+    const item = { targetType: "post", targetId: "018f2b12-3c4d-7000-8000-000000000001" };
     expect(
-      adminModerationDecisionSchema.safeParse({
+      adminModerationActionSchema.safeParse({
+        items: [item],
         action: "remove",
         reason: "Confirmed doxxing",
+      }).success,
+    ).toBe(true);
+    expect(
+      adminModerationActionSchema.safeParse({ items: [item], action: "ban", reason: "Repeat" })
+        .success,
+    ).toBe(false);
+    expect(
+      adminModerationActionSchema.safeParse({
+        items: [item],
+        action: "ban",
+        banDays: null,
+        reason: "Permanent ban",
       }).success,
     ).toBe(true);
     expect(
@@ -38,12 +58,12 @@ describe("@bbhub/admin contracts & role helpers", () => {
       }).success,
     ).toBe(true);
     expect(
-      adminBulkModerationSchema.safeParse({
-        reportIds: ["018f2b12-3c4d-7000-8000-000000000001"],
-        action: "remove",
+      adminModerationActionSchema.safeParse({
+        items: Array.from({ length: 51 }, () => item),
+        action: "hide",
         reason: "Coordinated spam wave",
       }).success,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       adminLegalRevealRequestSchema.safeParse({
         targetType: "post",
@@ -67,7 +87,19 @@ describe("@bbhub/admin contracts & role helpers", () => {
     expect(isDataEditorOrStaff("data_editor")).toBe(true);
     expect(isDataEditorOrStaff("campus_mod")).toBe(false);
 
+    expect(isModeratorRole("campus_mod")).toBe(true);
+    expect(isModeratorRole("data_editor")).toBe(false);
+
     const twoMinsAgo = new Date(Date.now() - 125_000).toISOString();
     expect(timeAgo(twoMinsAgo)).toBe("2m ago");
+  });
+
+  it("opens the dashboard only for active accounts with an admin role", () => {
+    expect(canOpenAdminPanel(null)).toBe(false);
+    expect(canOpenAdminPanel({ role: "user", status: "active" })).toBe(false);
+    expect(canOpenAdminPanel({ role: "staff", status: "shadowbanned" })).toBe(false);
+    expect(canOpenAdminPanel({ role: "staff", status: "limited" })).toBe(false);
+    expect(canOpenAdminPanel({ role: "campus_mod", status: "active" })).toBe(true);
+    expect(canOpenAdminPanel({ role: "super_admin", status: "active" })).toBe(true);
   });
 });

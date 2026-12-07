@@ -2,16 +2,17 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
-  ADMIN_ROLES,
   type AdminDomainRow,
-  type AdminReportRow,
   type AdminUser,
   type AdminVerificationRow,
   type FuzzyQueueItem,
   type LegalRevealRow,
   type MeProfile,
+  type ModerationQueueResponse,
   adminApi,
+  canOpenAdminPanel,
   isDataEditorOrStaff,
+  isModeratorRole,
 } from "@/lib/api";
 
 export interface QueueCounts {
@@ -89,10 +90,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const hasAdminAccess = Boolean(user && ADMIN_ROLES.has(user.role));
+  const hasAdminAccess = canOpenAdminPanel(user);
 
   const refreshQueues = useCallback(async () => {
-    if (!user || !ADMIN_ROLES.has(user.role)) return;
+    if (!user || !canOpenAdminPanel(user)) return;
 
     const canSeeImports = isDataEditorOrStaff(user.role);
     const isSuperAdmin = user.role === "super_admin";
@@ -100,7 +101,9 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     const [domainsRes, verifRes, reportsRes, fuzzyRes, legalRes] = await Promise.allSettled([
       adminApi<{ domains: AdminDomainRow[] }>("/admin/domains"),
       adminApi<{ requests: AdminVerificationRow[] }>("/admin/verifications"),
-      adminApi<{ reports: AdminReportRow[] }>("/admin/reports"),
+      isModeratorRole(user.role)
+        ? adminApi<ModerationQueueResponse>("/admin/moderation/queue?tab=reported")
+        : Promise.resolve(null),
       canSeeImports
         ? adminApi<{ queue: FuzzyQueueItem[] }>("/admin/imports/fuzzy")
         : Promise.resolve({ queue: [] as FuzzyQueueItem[] }),
@@ -111,13 +114,14 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
     const domains = domainsRes.status === "fulfilled" ? domainsRes.value.domains : [];
     const verifs = verifRes.status === "fulfilled" ? verifRes.value.requests : [];
-    const reports = reportsRes.status === "fulfilled" ? reportsRes.value.reports : [];
+    const queue = reportsRes.status === "fulfilled" ? reportsRes.value : null;
     const fuzzy = fuzzyRes.status === "fulfilled" ? fuzzyRes.value.queue : [];
     const legals = legalRes.status === "fulfilled" ? legalRes.value.requests : [];
 
     const pendingDomains = domains.filter((d) => d.status === "pending").length;
     const pendingVerifications = verifs.filter((v) => v.status === "pending").length;
-    const openReports = reports.filter((r) => r.status === "open").length;
+    // Items waiting for a moderator: reported (still live) plus hidden pending review.
+    const openReports = queue ? queue.counts.reported + queue.counts.hidden : 0;
     const pendingFuzzy = fuzzy.filter((f) => f.status === "pending").length;
     const pendingLegal = legals.filter((l) => l.status === "pending_second_admin").length;
 
@@ -132,15 +136,16 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
     const items: NotificationFeedItem[] = [];
 
-    for (const r of reports.filter((x) => x.status === "open").slice(0, 5)) {
+    for (const r of (queue?.items ?? []).slice(0, 5)) {
+      const reasons = Object.keys(r.reasons).join(", ");
       items.push({
-        id: `rep-${r.id}`,
+        id: `rep-${r.targetType}-${r.targetId}`,
         category: "report",
-        badge: "Report",
-        title: `${r.campusName} · ${r.targetType}`,
-        body: `${r.reason} (weight ${r.weight})${r.detail ? ` — ${r.detail}` : ""}`,
-        href: "/moderation",
-        timestamp: r.createdAt,
+        badge: r.priority ? "Priority" : "Report",
+        title: `${r.campusName} · ${r.targetType === "comment" ? "reply" : "post"}`,
+        body: `${r.reportCount} reports${reasons ? ` (${reasons})` : ""}`,
+        href: `/moderation/${r.targetType}/${r.targetId}`,
+        timestamp: r.firstReportedAt ?? r.createdAt,
       });
     }
 

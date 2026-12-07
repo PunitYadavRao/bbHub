@@ -4,9 +4,11 @@ import {
   DOMAIN_KINDS,
   DOMAIN_STATUSES,
   FEED_SORTS,
+  MODERATION_ACTIONS,
   MODULE_KEYS,
   POST_KINDS,
   POST_STATUSES,
+  REPORT_REASONS,
   USER_ROLES,
   USER_STATUSES,
   VERIFICATION_METHODS,
@@ -283,8 +285,9 @@ export type VoteInput = z.infer<typeof voteInputSchema>;
 export const reportInputSchema = z.object({
   targetType: z.enum(["post", "comment"]),
   targetId: uuidSchema,
-  reason: z.enum(["doxxing", "harassment", "spam", "illegal", "hate", "misinfo", "other"]),
-  detail: z.string().trim().max(500).optional(),
+  reason: z.enum(REPORT_REASONS),
+  /** Optional note from the reporter (stored in reports.detail). */
+  note: z.string().trim().max(500).optional(),
 });
 export type ReportInput = z.infer<typeof reportInputSchema>;
 
@@ -386,16 +389,62 @@ export const adminVerificationDecisionSchema = z.object({
   reason: z.string().trim().min(3).max(300),
 });
 
-export const adminModerationDecisionSchema = z.object({
-  action: z.enum(["dismiss", "hold", "remove", "warn_author", "ban_author", "shadowban_author"]),
-  reason: z.string().trim().min(3).max(300),
+export const adminQueueQuerySchema = z.object({
+  tab: z.enum(["reported", "hidden", "actioned"]).default("reported"),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  q: z.string().trim().max(80).optional(),
+});
+export type AdminQueueQuery = z.infer<typeof adminQueueQuerySchema>;
+
+export const moderationTargetSchema = z.object({
+  targetType: z.enum(["post", "comment"]),
+  targetId: uuidSchema,
+});
+export type ModerationTarget = z.infer<typeof moderationTargetSchema>;
+
+/** One action on one or many items (bulk). Shadowban and ban act on each item's author. */
+export const adminModerationActionSchema = z
+  .object({
+    items: z.array(moderationTargetSchema).min(1).max(50),
+    action: z.enum(MODERATION_ACTIONS),
+    reason: z.string().trim().min(3).max(300),
+    /** Ban length in days; null = permanent. Required when action is "ban". */
+    banDays: z.number().int().min(1).max(3650).nullable().optional(),
+  })
+  .refine((v) => v.action !== "ban" || v.banDays !== undefined, {
+    message: "Pick a ban length.",
+    path: ["banDays"],
+  });
+export type AdminModerationActionInput = z.infer<typeof adminModerationActionSchema>;
+
+export const adminUserUpdateSchema = z
+  .object({
+    role: z.enum(USER_ROLES).optional(),
+    status: z.enum(USER_STATUSES).optional(),
+    trustLevel: z.number().int().min(0).max(3).optional(),
+    /** Ban length in days when status becomes "banned"; null = permanent. */
+    banDays: z.number().int().min(1).max(3650).nullable().optional(),
+    reason: z.string().trim().min(3).max(300),
+  })
+  .refine((v) => v.banDays === undefined || v.status === "banned", {
+    message: "A ban length only applies when banning.",
+    path: ["banDays"],
+  });
+export type AdminUserUpdateInput = z.infer<typeof adminUserUpdateSchema>;
+
+export const adminModerationEventsQuerySchema = z.object({
+  source: z.enum(["model", "system", "human"]).optional(),
+  decision: z
+    .string()
+    .trim()
+    .regex(/^[a-z_]{2,40}$/)
+    .optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
 });
 
-export const adminUserUpdateSchema = z.object({
-  role: z.enum(USER_ROLES).optional(),
-  status: z.enum(USER_STATUSES).optional(),
-  trustLevel: z.number().int().min(0).max(3).optional(),
-  reason: z.string().trim().min(3).max(300),
+export const adminUsersListQuerySchema = z.object({
+  view: z.enum(["sanctioned", "team"]).default("sanctioned"),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
 });
 
 export const adminDropCreateSchema = z.object({
@@ -408,12 +457,6 @@ export const adminDropCreateSchema = z.object({
 
 export const adminCampusMergeSchema = z.object({
   targetCampusId: uuidSchema,
-  reason: z.string().trim().min(3).max(300),
-});
-
-export const adminBulkModerationSchema = z.object({
-  reportIds: z.array(uuidSchema).min(1).max(50),
-  action: z.enum(["dismiss", "hold", "remove", "warn_author", "ban_author", "shadowban_author"]),
   reason: z.string().trim().min(3).max(300),
 });
 

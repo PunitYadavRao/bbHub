@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { toPostCardDto } from "../lib/dto.js";
 import { type ApiEnv, requireVerified, SESSION_COOKIE_NAME } from "../lib/middleware.js";
+import { visibleToViewer } from "../lib/visibility.js";
 import { deleteCookie } from "hono/cookie";
 
 export const meRoute = new Hono<ApiEnv>();
@@ -171,6 +172,7 @@ meRoute.get("/profile/:handle", async (c) => {
           eq(schema.posts.authorId, user.id),
           eq(schema.posts.asHandle, true),
           eq(schema.posts.status, "visible"),
+          visibleToViewer(schema.posts.authorId, c.get("actor")?.userId),
         ),
       )
       .orderBy(desc(schema.posts.createdAt))

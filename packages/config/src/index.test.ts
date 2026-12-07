@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  ADMIN_ACCESS,
   DEFAULT_UNLOCK_THRESHOLD,
   FREE_EMAIL_DOMAINS,
   getTrustConfig,
+  hasAdminRole,
   OTP_CONFIG,
   PORTS,
 } from "./index.js";
@@ -26,5 +28,15 @@ describe("@bbhub/config", () => {
     expect(FREE_EMAIL_DOMAINS.has("gmail.com")).toBe(true);
     expect(FREE_EMAIL_DOMAINS.has("rishihood.edu.in")).toBe(false);
     expect(OTP_CONFIG.codeDigits).toBe(6);
+  });
+
+  it("keeps admin access levels nested and excludes ordinary users", () => {
+    for (const role of ADMIN_ACCESS.staff) expect(hasAdminRole(role, "moderation")).toBe(true);
+    for (const role of ADMIN_ACCESS.moderation) expect(hasAdminRole(role, "panel")).toBe(true);
+    expect(hasAdminRole("user")).toBe(false);
+    expect(hasAdminRole("user", "staff")).toBe(false);
+    expect(hasAdminRole("campus_mod", "staff")).toBe(false);
+    expect(hasAdminRole("data_editor", "moderation")).toBe(false);
+    expect(hasAdminRole("data_editor", "panel")).toBe(true);
   });
 });

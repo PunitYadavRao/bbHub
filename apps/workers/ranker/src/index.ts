@@ -1,4 +1,4 @@
-import { getDb, schema, uuidv7 } from "@bbhub/db";
+import { authorNotShadowbanned, getDb, schema, uuidv7 } from "@bbhub/db";
 import { computeGlobalHotScore, computeHotScore } from "@bbhub/ranking";
 import { and, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
 
@@ -86,7 +86,13 @@ export async function runRankerCycle(
     const topPosts = await db
       .select({ id: schema.posts.id })
       .from(schema.posts)
-      .where(and(eq(schema.posts.campusId, campus.id), eq(schema.posts.status, "visible")))
+      .where(
+        and(
+          eq(schema.posts.campusId, campus.id),
+          eq(schema.posts.status, "visible"),
+          authorNotShadowbanned(schema.posts.authorId),
+        ),
+      )
       .orderBy(desc(sql`${schema.posts.up} - ${schema.posts.down}`), desc(schema.posts.hot))
       .limit(10);
 

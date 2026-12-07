@@ -2,12 +2,12 @@ import { threadAlias } from "@bbhub/auth";
 import { getTrustConfig, RANKING_CONFIG } from "@bbhub/config";
 import { createCommentInputSchema } from "@bbhub/contracts";
 import { getDb, schema, uuidv7 } from "@bbhub/db";
-import { moderateContent } from "@bbhub/moderation";
 import { zValidator } from "@hono/zod-validator";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { getSecrets } from "../lib/dto.js";
 import { type ApiEnv, assertCampusMember, requireVerified } from "../lib/middleware.js";
+import { initialModerationState, moderateText, recordModelDecision } from "../lib/moderate.js";
 import { getHotStore } from "../lib/store.js";
 
 export const commentsRoute = new Hono<ApiEnv>();
@@ -54,14 +54,12 @@ commentsRoute.post(
       depth = Math.min(RANKING_CONFIG.maxCommentDepth, parent.depth + 1);
     }
 
-    const mod = await moderateContent({
-      text: input.body,
-      openAiApiKey: secrets.openAiKey || undefined,
-    });
+    const mod = await moderateText(input.body);
 
     const commentId = uuidv7();
     const createdAt = new Date();
-    const status = mod.action === "hold" ? "held" : "visible";
+    const initial = initialModerationState(mod, createdAt);
+    const status = initial.status;
     const useHandle = input.asHandle && Boolean(actor.handle);
 
     await db.insert(schema.comments).values({
@@ -74,10 +72,19 @@ commentsRoute.post(
       body: input.body,
       depth,
       status,
+      moderationStatus: initial.moderationStatus,
+      hiddenAt: initial.hiddenAt,
       createdAt,
     });
+    await recordModelDecision(db, mod, {
+      campusId: post.campusId,
+      targetType: "comment",
+      targetId: commentId,
+    });
 
-    if (status === "visible") {
+    // A shadowbanned person's reply is visible only to them, so it must not show in the
+    // count everyone else sees.
+    if (status === "visible" && actor.status !== "shadowbanned") {
       await db
         .update(schema.posts)
         .set({ commentCount: sql`${schema.posts.commentCount} + 1` })

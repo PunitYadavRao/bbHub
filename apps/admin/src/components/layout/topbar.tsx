@@ -26,6 +26,9 @@ const ROUTE_META: Record<string, { label: string; section?: string }> = {
 
 function getRouteMeta(path: string) {
   if (ROUTE_META[path]) return ROUTE_META[path];
+  if (path.startsWith("/moderation/")) {
+    return { label: "Review item", section: "Moderation Queue" };
+  }
   if (path.startsWith("/campuses/")) {
     return { label: decodeURIComponent(path.replace("/campuses/", "")), section: "Campuses" };
   }
