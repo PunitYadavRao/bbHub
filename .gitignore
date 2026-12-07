@@ -50,3 +50,6 @@ next-env.d.ts
 # Local maintenance dumps
 backups/
 *.dump
+
+# Reference repos (read-only, not shipped)
+refs/
