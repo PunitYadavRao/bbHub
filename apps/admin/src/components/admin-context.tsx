@@ -2,7 +2,6 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
-  ADMIN_ROLES,
   type AdminDomainRow,
   type AdminReportRow,
   type AdminUser,
@@ -11,6 +10,7 @@ import {
   type LegalRevealRow,
   type MeProfile,
   adminApi,
+  canOpenAdminPanel,
   isDataEditorOrStaff,
 } from "@/lib/api";
 
@@ -89,10 +89,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const hasAdminAccess = Boolean(user && ADMIN_ROLES.has(user.role));
+  const hasAdminAccess = canOpenAdminPanel(user);
 
   const refreshQueues = useCallback(async () => {
-    if (!user || !ADMIN_ROLES.has(user.role)) return;
+    if (!user || !canOpenAdminPanel(user)) return;
 
     const canSeeImports = isDataEditorOrStaff(user.role);
     const isSuperAdmin = user.role === "super_admin";

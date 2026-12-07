@@ -8,7 +8,14 @@ import {
   adminModerationDecisionSchema,
 } from "@bbhub/contracts";
 import { describe, expect, it } from "vitest";
-import { ADMIN_ROLES, isDataEditorOrStaff, isStaffRole, timeAgo } from "../lib/api";
+import {
+  ADMIN_ROLES,
+  canOpenAdminPanel,
+  isDataEditorOrStaff,
+  isModeratorRole,
+  isStaffRole,
+  timeAgo,
+} from "../lib/api";
 
 describe("@bbhub/admin contracts & role helpers", () => {
   it("requires audit reason for campus patches, merges, modules, bulk mod, and legal reveal", () => {
@@ -67,7 +74,19 @@ describe("@bbhub/admin contracts & role helpers", () => {
     expect(isDataEditorOrStaff("data_editor")).toBe(true);
     expect(isDataEditorOrStaff("campus_mod")).toBe(false);
 
+    expect(isModeratorRole("campus_mod")).toBe(true);
+    expect(isModeratorRole("data_editor")).toBe(false);
+
     const twoMinsAgo = new Date(Date.now() - 125_000).toISOString();
     expect(timeAgo(twoMinsAgo)).toBe("2m ago");
+  });
+
+  it("opens the dashboard only for active accounts with an admin role", () => {
+    expect(canOpenAdminPanel(null)).toBe(false);
+    expect(canOpenAdminPanel({ role: "user", status: "active" })).toBe(false);
+    expect(canOpenAdminPanel({ role: "staff", status: "shadowbanned" })).toBe(false);
+    expect(canOpenAdminPanel({ role: "staff", status: "limited" })).toBe(false);
+    expect(canOpenAdminPanel({ role: "campus_mod", status: "active" })).toBe(true);
+    expect(canOpenAdminPanel({ role: "super_admin", status: "active" })).toBe(true);
   });
 });

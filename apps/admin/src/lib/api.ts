@@ -1,3 +1,4 @@
+import { ADMIN_ACCESS, hasAdminRole } from "@bbhub/config";
 import type { CampusDetail, CampusSummary, MeProfile } from "@bbhub/contracts";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
@@ -164,10 +165,22 @@ export interface AuditLogRow {
 
 export type { CampusDetail, CampusSummary, MeProfile };
 
-export const ADMIN_ROLES = new Set(["super_admin", "staff", "data_editor", "campus_mod"]);
+export const ADMIN_ROLES = new Set<string>(ADMIN_ACCESS.panel);
+
+/**
+ * Whether to show the dashboard. This is only UI: every /admin API route checks the role and
+ * status again on the server, so a non-admin who forces the page open gets no data.
+ */
+export function canOpenAdminPanel(user: { role: string; status: string } | null): boolean {
+  return Boolean(user && user.status === "active" && hasAdminRole(user.role, "panel"));
+}
 
 export function isStaffRole(role?: string | null): boolean {
-  return role === "super_admin" || role === "staff";
+  return hasAdminRole(role ?? "", "staff");
+}
+
+export function isModeratorRole(role?: string | null): boolean {
+  return hasAdminRole(role ?? "", "moderation");
 }
 
 export function isDataEditorOrStaff(role?: string | null): boolean {

@@ -32,6 +32,25 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const USER_STATUSES = ["active", "limited", "shadowbanned", "banned"] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
+/**
+ * Who may use which part of the admin dashboard. The API enforces these on the server in
+ * requireAdmin(level), reading the role from the database on every request; the admin UI
+ * only uses them to decide which links to show.
+ */
+export const ADMIN_ACCESS = {
+  /** Can open the dashboard at all. */
+  panel: ["super_admin", "staff", "data_editor", "campus_mod"],
+  /** Can review reports and act on posts, comments and their authors (campus mods: own campus). */
+  moderation: ["super_admin", "staff", "campus_mod"],
+  /** Site-wide staff: users and roles, the audit log. */
+  staff: ["super_admin", "staff"],
+} as const satisfies Record<string, readonly UserRole[]>;
+export type AdminAccessLevel = keyof typeof ADMIN_ACCESS;
+
+export function hasAdminRole(role: string, level: AdminAccessLevel = "panel"): boolean {
+  return (ADMIN_ACCESS[level] as readonly string[]).includes(role);
+}
+
 export const VERIFICATION_METHODS = ["email", "google", "id_card", "vouch"] as const;
 export type VerificationMethod = (typeof VERIFICATION_METHODS)[number];
 

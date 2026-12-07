@@ -25,7 +25,7 @@ import { type ActorContext, type ApiEnv, requireAdmin } from "../lib/middleware.
 
 export const adminRoute = new Hono<ApiEnv>();
 
-adminRoute.use("*", requireAdmin);
+adminRoute.use("*", requireAdmin());
 
 function getModCampusScope(actor: ActorContext): string | null {
   if (actor.role === "super_admin" || actor.role === "staff" || actor.role === "data_editor") {
@@ -638,9 +638,7 @@ adminRoute.post("/reports/bulk", zValidator("json", adminBulkModerationSchema), 
   return c.json({ ok: true, processed });
 });
 
-adminRoute.get("/users/lookup", async (c) => {
-  const actor = c.get("actor")!;
-  if (!isStaffOnly(actor)) return c.json({ error: "Staff only" }, 403);
+adminRoute.get("/users/lookup", requireAdmin("staff"), async (c) => {
   const q = (c.req.query("q") ?? "").trim();
   if (!q) return c.json({ user: null });
 
@@ -667,40 +665,44 @@ adminRoute.get("/users/lookup", async (c) => {
   return c.json({ user: user ?? null });
 });
 
-adminRoute.patch("/users/:id", zValidator("json", adminUserUpdateSchema), async (c) => {
-  const actor = c.get("actor")!;
-  if (!isStaffOnly(actor)) return c.json({ error: "Staff only" }, 403);
-  const id = c.req.param("id");
-  const input = c.req.valid("json");
-  const db = getDb();
+adminRoute.patch(
+  "/users/:id",
+  requireAdmin("staff"),
+  zValidator("json", adminUserUpdateSchema),
+  async (c) => {
+    const actor = c.get("actor")!;
+    const id = c.req.param("id");
+    const input = c.req.valid("json");
+    const db = getDb();
 
-  const [before] = await db.select().from(schema.users).where(eq(schema.users.id, id)).limit(1);
-  if (!before) return c.json({ error: "User not found" }, 404);
+    const [before] = await db.select().from(schema.users).where(eq(schema.users.id, id)).limit(1);
+    if (!before) return c.json({ error: "User not found" }, 404);
 
-  const [after] = await db
-    .update(schema.users)
-    .set({
-      role: input.role ?? before.role,
-      status: input.status ?? before.status,
-      trustLevel: input.trustLevel ?? before.trustLevel,
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.users.id, id))
-    .returning();
+    const [after] = await db
+      .update(schema.users)
+      .set({
+        role: input.role ?? before.role,
+        status: input.status ?? before.status,
+        trustLevel: input.trustLevel ?? before.trustLevel,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.users.id, id))
+      .returning();
 
-  await writeAudit({
-    actorId: actor.userId,
-    action: "user.update",
-    targetType: "user",
-    targetId: id,
-    before: { role: before.role, status: before.status, trustLevel: before.trustLevel },
-    after: { role: after!.role, status: after!.status, trustLevel: after!.trustLevel },
-    reason: input.reason,
-    ipHash: c.get("ipHash"),
-  });
+    await writeAudit({
+      actorId: actor.userId,
+      action: "user.update",
+      targetType: "user",
+      targetId: id,
+      before: { role: before.role, status: before.status, trustLevel: before.trustLevel },
+      after: { role: after!.role, status: after!.status, trustLevel: after!.trustLevel },
+      reason: input.reason,
+      ipHash: c.get("ipHash"),
+    });
 
-  return c.json({ ok: true });
-});
+    return c.json({ ok: true });
+  },
+);
 
 adminRoute.get("/drops", async (c) => {
   const actor = c.get("actor")!;
@@ -1020,9 +1022,7 @@ adminRoute.get("/growth", async (c) => {
   });
 });
 
-adminRoute.get("/audit", async (c) => {
-  const actor = c.get("actor")!;
-  if (!isStaffOnly(actor)) return c.json({ error: "Staff only" }, 403);
+adminRoute.get("/audit", requireAdmin("staff"), async (c) => {
   const db = getDb();
   const logs = await db.select().from(schema.auditLog).orderBy(desc(schema.auditLog.at)).limit(100);
   return c.json({ logs });
