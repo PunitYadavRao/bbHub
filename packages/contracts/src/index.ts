@@ -417,11 +417,24 @@ export const adminModerationActionSchema = z
   });
 export type AdminModerationActionInput = z.infer<typeof adminModerationActionSchema>;
 
-export const adminUserUpdateSchema = z.object({
-  role: z.enum(USER_ROLES).optional(),
-  status: z.enum(USER_STATUSES).optional(),
-  trustLevel: z.number().int().min(0).max(3).optional(),
-  reason: z.string().trim().min(3).max(300),
+export const adminUserUpdateSchema = z
+  .object({
+    role: z.enum(USER_ROLES).optional(),
+    status: z.enum(USER_STATUSES).optional(),
+    trustLevel: z.number().int().min(0).max(3).optional(),
+    /** Ban length in days when status becomes "banned"; null = permanent. */
+    banDays: z.number().int().min(1).max(3650).nullable().optional(),
+    reason: z.string().trim().min(3).max(300),
+  })
+  .refine((v) => v.banDays === undefined || v.status === "banned", {
+    message: "A ban length only applies when banning.",
+    path: ["banDays"],
+  });
+export type AdminUserUpdateInput = z.infer<typeof adminUserUpdateSchema>;
+
+export const adminUsersListQuerySchema = z.object({
+  view: z.enum(["sanctioned", "team"]).default("sanctioned"),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
 });
 
 export const adminDropCreateSchema = z.object({

@@ -220,6 +220,21 @@ export interface LookedUpUser {
   status: string;
   trustLevel: number;
   karma: number;
+  bannedUntil?: string | null;
+  banReason?: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserRow {
+  id: string;
+  handle: string | null;
+  role: string;
+  status: string;
+  trustLevel: number;
+  bannedUntil: string | null;
+  banReason: string | null;
+  campusName: string | null;
+  updatedAt: string;
   createdAt: string;
 }
 

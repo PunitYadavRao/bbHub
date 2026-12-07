@@ -10,16 +10,19 @@ import {
   adminLegalRevealApproveSchema,
   adminLegalRevealRequestSchema,
   adminUserUpdateSchema,
+  adminUsersListQuerySchema,
   adminVerificationDecisionSchema,
 } from "@bbhub/contracts";
 import { getDb, schema, uuidv7 } from "@bbhub/db";
 import { zValidator } from "@hono/zod-validator";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getSecrets, toCampusSummary } from "../lib/dto.js";
+import { hasAdminRole } from "@bbhub/config";
 import { writeAudit as writeAuditRow } from "../lib/admin-scope.js";
 import { type ActorContext, type ApiEnv, requireAdmin } from "../lib/middleware.js";
+import { recordModerationEvent } from "../lib/moderation-events.js";
 import { adminModerationRoute } from "./admin-moderation.js";
 
 export const adminRoute = new Hono<ApiEnv>();
@@ -417,6 +420,8 @@ adminRoute.get("/users/lookup", requireAdmin("staff"), async (c) => {
       status: schema.users.status,
       trustLevel: schema.users.trustLevel,
       karma: schema.users.karma,
+      bannedUntil: schema.users.bannedUntil,
+      banReason: schema.users.banReason,
       createdAt: schema.users.createdAt,
     })
     .from(schema.users)
@@ -430,6 +435,58 @@ adminRoute.get("/users/lookup", requireAdmin("staff"), async (c) => {
   return c.json({ user: user ?? null });
 });
 
+const USERS_PAGE_SIZE = 25;
+
+/** Staff list of sanctioned accounts or the admin team, newest change first. */
+adminRoute.get(
+  "/users",
+  requireAdmin("staff"),
+  zValidator("query", adminUsersListQuerySchema),
+  async (c) => {
+    const { view, page } = c.req.valid("query");
+    const db = getDb();
+    const where =
+      view === "sanctioned" ? ne(schema.users.status, "active") : ne(schema.users.role, "user");
+    const rows = await db
+      .select({
+        id: schema.users.id,
+        handle: schema.users.handle,
+        role: schema.users.role,
+        status: schema.users.status,
+        trustLevel: schema.users.trustLevel,
+        bannedUntil: schema.users.bannedUntil,
+        banReason: schema.users.banReason,
+        updatedAt: schema.users.updatedAt,
+        createdAt: schema.users.createdAt,
+        campusName: sql<string | null>`(
+          SELECT c.name FROM memberships m JOIN campuses c ON c.id = m.campus_id
+          WHERE m.user_id = "users"."id" ORDER BY m.is_primary DESC LIMIT 1)`,
+        total: sql<number>`count(*) OVER ()::int`,
+      })
+      .from(schema.users)
+      .where(where)
+      .orderBy(desc(schema.users.updatedAt))
+      .limit(USERS_PAGE_SIZE)
+      .offset((page - 1) * USERS_PAGE_SIZE);
+
+    c.header("Cache-Control", "private, no-store");
+    return c.json({
+      view,
+      page,
+      pageSize: USERS_PAGE_SIZE,
+      total: rows[0]?.total ?? 0,
+      users: rows.map(({ total: _total, ...u }) => u),
+    });
+  },
+);
+
+const STATUS_DECISIONS: Record<string, string> = {
+  banned: "ban",
+  shadowbanned: "shadowban",
+  limited: "limit",
+  active: "reinstate",
+};
+
 adminRoute.patch(
   "/users/:id",
   requireAdmin("staff"),
@@ -440,31 +497,96 @@ adminRoute.patch(
     const input = c.req.valid("json");
     const db = getDb();
 
-    const [before] = await db.select().from(schema.users).where(eq(schema.users.id, id)).limit(1);
-    if (!before) return c.json({ error: "User not found" }, 404);
+    if (id === actor.userId && (input.role !== undefined || input.status !== undefined)) {
+      return c.json({ error: "You can't change your own role or status." }, 403);
+    }
 
-    const [after] = await db
-      .update(schema.users)
-      .set({
-        role: input.role ?? before.role,
-        status: input.status ?? before.status,
-        trustLevel: input.trustLevel ?? before.trustLevel,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.users.id, id))
-      .returning();
+    const outcome = await db.transaction(async (tx) => {
+      const [before] = await tx
+        .select()
+        .from(schema.users)
+        .where(eq(schema.users.id, id))
+        .for("update");
+      if (!before) return { error: "User not found", status: 404 as const };
 
-    await writeAudit({
-      actorId: actor.userId,
-      action: "user.update",
-      targetType: "user",
-      targetId: id,
-      before: { role: before.role, status: before.status, trustLevel: before.trustLevel },
-      after: { role: after!.role, status: after!.status, trustLevel: after!.trustLevel },
-      reason: input.reason,
-      ipHash: c.get("ipHash"),
+      // Only a super_admin may touch staff-level accounts or hand out staff-level roles.
+      const touchesStaff =
+        hasAdminRole(before.role, "staff") || (input.role && hasAdminRole(input.role, "staff"));
+      if (touchesStaff && actor.role !== "super_admin" && (input.role || input.status)) {
+        return { error: "Only a super admin can change staff accounts.", status: 403 as const };
+      }
+
+      const role = input.role ?? before.role;
+      const status = input.status ?? before.status;
+      const statusChanged = status !== before.status;
+      const now = new Date();
+      const sanction =
+        status === "banned" || status === "shadowbanned"
+          ? {
+              bannedUntil:
+                status === "banned" && input.banDays
+                  ? new Date(now.getTime() + input.banDays * 86_400_000)
+                  : statusChanged || input.banDays !== undefined
+                    ? null
+                    : before.bannedUntil,
+              banReason:
+                statusChanged || input.banDays !== undefined ? input.reason : before.banReason,
+            }
+          : { bannedUntil: null, banReason: null };
+
+      const [after] = await tx
+        .update(schema.users)
+        .set({
+          role,
+          status,
+          trustLevel: input.trustLevel ?? before.trustLevel,
+          ...sanction,
+          updatedAt: now,
+        })
+        .where(eq(schema.users.id, id))
+        .returning();
+
+      const snapshot = (u: typeof before) => ({
+        role: u.role,
+        status: u.status,
+        trustLevel: u.trustLevel,
+        bannedUntil: u.bannedUntil?.toISOString() ?? null,
+      });
+      const [primary] = await tx
+        .select({ campusId: schema.memberships.campusId })
+        .from(schema.memberships)
+        .where(eq(schema.memberships.userId, id))
+        .orderBy(desc(schema.memberships.isPrimary))
+        .limit(1);
+
+      await recordModerationEvent(tx, {
+        campusId: primary?.campusId ?? null,
+        targetType: "user",
+        targetId: id,
+        source: "human",
+        decision: statusChanged
+          ? (STATUS_DECISIONS[status] ?? status)
+          : role !== before.role
+            ? "role_change"
+            : "account_update",
+        actorId: actor.userId,
+        reason: input.reason,
+        details: { before: snapshot(before), after: snapshot(after!) },
+      });
+      await writeAuditRow(tx, {
+        actorId: actor.userId,
+        action: "user.update",
+        targetType: "user",
+        targetId: id,
+        before: snapshot(before),
+        after: snapshot(after!),
+        reason: input.reason,
+        ipHash: c.get("ipHash"),
+      });
+      return { ok: true as const };
     });
 
+    if ("error" in outcome) return c.json({ error: outcome.error }, outcome.status);
     return c.json({ ok: true });
   },
 );

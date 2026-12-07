@@ -23,7 +23,8 @@ export function DataTablePagination({
   page: number;
   pageSize: number;
   total: number;
-  selectedCount: number;
+  /** Omit for tables without row selection. */
+  selectedCount?: number;
   onPageChange: (page: number) => void;
 }) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -45,7 +46,9 @@ export function DataTablePagination({
       }}
     >
       <div role="status">
-        {selectedCount} {selectedCount === 1 ? "row" : "rows"} selected.
+        {selectedCount === undefined
+          ? `${total.toLocaleString("en-IN")} total`
+          : `${selectedCount} ${selectedCount === 1 ? "row" : "rows"} selected.`}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
         <div role="status" style={{ fontWeight: 600, color: "var(--admin-text-2)" }}>
