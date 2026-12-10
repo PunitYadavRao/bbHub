@@ -23,7 +23,7 @@ const pillars = [
   {
     icon: FiEyeOff,
     title: "Anonymous by default",
-    body: "A fresh alias in every thread. We never store your raw email, only a one-way digest.",
+    body: "A fresh alias in every thread. Your email is kept encrypted and never shown publicly.",
   },
   {
     icon: FiUnlock,

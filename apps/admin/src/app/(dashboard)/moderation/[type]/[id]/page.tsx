@@ -147,7 +147,7 @@ export default function ModerationItemPage() {
   }
   if (!data) return <TableSkeleton rows={6} />;
 
-  const { item, author, thread, reports, history } = data;
+  const { item, author, thread, reports, history, identity } = data;
   const openReports = reports.filter((r) => r.status === "open");
   const reasonCounts = openReports.reduce<Record<string, number>>((acc, r) => {
     acc[r.reason] = (acc[r.reason] ?? 0) + 1;
@@ -312,7 +312,17 @@ export default function ModerationItemPage() {
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                      <strong>{REPORT_REASON_LABELS[r.reason] ?? r.reason}</strong>
+                      <strong>
+                        {REPORT_REASON_LABELS[r.reason] ?? r.reason}
+                        {identity?.reporters[i] && (
+                          <Link
+                            href={`/users?activity=${identity.reporters[i].userId}`}
+                            style={{ fontWeight: 400, marginLeft: 6, color: "var(--admin-text-2)" }}
+                          >
+                            {identity.reporters[i].email ?? "email not on file"}
+                          </Link>
+                        )}
+                      </strong>
                       <span style={muted}>
                         {r.status} · {formatDateTime(r.createdAt)}
                       </span>
@@ -325,7 +335,11 @@ export default function ModerationItemPage() {
                   </div>
                 ))
               )}
-              <p style={{ ...muted, marginBottom: 0 }}>Reporters are never shown.</p>
+              <p style={{ ...muted, marginBottom: 0 }}>
+                {identity
+                  ? "Reporter emails are shown to super admins only; this view is logged."
+                  : "Reporters are never shown."}
+              </p>
             </div>
           </div>
 
@@ -348,8 +362,15 @@ export default function ModerationItemPage() {
                   On the admin team: change their role before sanctioning.
                 </p>
               )}
+              {identity && (
+                <p style={{ fontSize: 12, marginTop: 0 }}>
+                  {identity.authorEmail ?? "Email not on file until their next sign-in"} ·{" "}
+                  <Link href={`/users?activity=${identity.authorId}`}>All their activity</Link>
+                </p>
+              )}
               <p style={{ ...muted, marginTop: 0 }}>
-                Other content by this author on {item.campusName}. Identity stays sealed.
+                Other content by this author on {item.campusName}.
+                {identity ? "" : " Identity stays sealed."}
               </p>
               {[
                 ...author.otherPosts.map((p) => ({ ...p, type: "Post" })),

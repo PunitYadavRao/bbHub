@@ -51,7 +51,7 @@ Read these freely and add hooks (e.g. a Report button), but do not change how th
 5. **Migrations**: never run migrations against the Neon main/production branch. Use a Neon dev branch and hand the production commands to the owner.
 6. **Third-party code**: copy only the components needed from reference repos (`refs/`, git-ignored) and keep their licence notices in `THIRD_PARTY_NOTICES.md`.
 7. **Look**: match BBHub's brand — one red `#E8262B`, black/white, current fonts (Pixelify for the wordmark). Use `react-icons`; never put coloured box-shadows on buttons.
-8. **No plaintext emails in Postgres**: store `email_hmac = HMAC-SHA256(lower(email), EMAIL_HMAC_PEPPER)` only.
+8. **No plaintext emails in Postgres**: accounts are keyed by `email_hmac = HMAC-SHA256(lower(email), EMAIL_HMAC_PEPPER)`. The email itself lives only in `user_emails`, AES-256-GCM encrypted with `EMAIL_ENCRYPTION_KEY` (`encryptEmail` in `@bbhub/auth`), readable only through `requireAdmin("identity")` (super_admin) routes, and every read writes an `identity.*` row to `audit_log`.
 9. **Campus scope everywhere**: every content table has `campus_id`; enforce membership and role in the API and in Postgres RLS.
 10. **Read is free, write is verified**: feeds and pages render without login; sign-in is asked for only to act (post, vote, comment, report).
 11. **Module contract**: campus features live in `packages/modules` and are toggled per campus via `campus_modules`.

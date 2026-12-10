@@ -40,6 +40,7 @@ import {
   SESSION_COOKIE_NAME,
 } from "../lib/middleware.js";
 import { getHotStore } from "../lib/store.js";
+import { rememberSignInEmail } from "../lib/user-emails.js";
 
 export const authRoute = new Hono<ApiEnv>();
 
@@ -211,7 +212,7 @@ authRoute.post("/otp/verify", zValidator("json", verifyOtpInputSchema), async (c
     .set({ consumedAt: now })
     .where(eq(schema.otpChallenges.id, challenge.id));
 
-  // Upsert user using email_hmac ONLY (never plain-text email)
+  // Find or create the account by email_hmac; the email itself is kept only encrypted
   let [user] = await db
     .select()
     .from(schema.users)
@@ -235,6 +236,7 @@ authRoute.post("/otp/verify", zValidator("json", verifyOtpInputSchema), async (c
       .returning();
     user = inserted!;
   }
+  await rememberSignInEmail(db, user.id, email);
 
   if (user.status === "banned") {
     return c.json({ error: "This account has been suspended." }, 403);
@@ -694,6 +696,7 @@ authRoute.get("/google/callback", async (c) => {
       .returning();
     user = created!;
   }
+  await rememberSignInEmail(db, user.id, verified.email);
 
   await db
     .insert(schema.memberships)

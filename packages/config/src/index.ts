@@ -46,6 +46,8 @@ export const ADMIN_ACCESS = {
   moderation: ["super_admin", "staff", "campus_mod"],
   /** Site-wide staff: users and roles, the audit log. */
   staff: ["super_admin", "staff"],
+  /** Can see the sign-in email behind an account and everything it posted and reported. */
+  identity: ["super_admin"],
 } as const satisfies Record<string, readonly UserRole[]>;
 export type AdminAccessLevel = keyof typeof ADMIN_ACCESS;
 

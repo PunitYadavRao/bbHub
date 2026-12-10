@@ -20,11 +20,14 @@ import {
 import { getSecrets } from "../lib/dto.js";
 import { type ActorContext, type ApiEnv, requireAdmin } from "../lib/middleware.js";
 import { type DbOrTx, recordModerationEvent } from "../lib/moderation-events.js";
+import { readSignInEmails } from "../lib/user-emails.js";
 
 /**
  * /admin/moderation: the review queue, item detail and moderation actions.
  * Mounted under adminRoute (requireAdmin()), and narrowed again to moderators here.
  * Responses identify authors only by an opaque "Author #XXXXXX" label, never by id or handle.
+ * The one exception: a super_admin's item detail adds an `identity` block (author and reporter
+ * emails), and each such view is written to audit_log.
  */
 export const adminModerationRoute = new Hono<ApiEnv>();
 
@@ -539,6 +542,7 @@ adminModerationRoute.get("/items/:type/:id", zValidator("param", targetParamsSch
   const [reportRows, history, author, otherPosts, otherComments] = await Promise.all([
     db
       .select({
+        reporterId: schema.reports.reporterId,
         reason: schema.reports.reason,
         note: schema.reports.detail,
         status: schema.reports.status,
@@ -620,6 +624,37 @@ adminModerationRoute.get("/items/:type/:id", zValidator("param", targetParamsSch
 
   const authorRow = author[0];
   c.header("Cache-Control", "private, no-store");
+  // Super admins see who wrote and who reported this item, by sign-in email. Logged every time.
+  let identity: {
+    authorId: string;
+    authorEmail: string | null;
+    reporters: Array<{ userId: string; email: string | null; reason: string; createdAt: string }>;
+  } | null = null;
+  if (hasAdminRole(actor.role, "identity")) {
+    const emails = await readSignInEmails(db, [
+      item.authorId,
+      ...reportRows.map((r) => r.reporterId),
+    ]);
+    identity = {
+      authorId: item.authorId,
+      authorEmail: emails.get(item.authorId) ?? null,
+      reporters: reportRows.map((r) => ({
+        userId: r.reporterId,
+        email: emails.get(r.reporterId) ?? null,
+        reason: r.reason,
+        createdAt: iso(r.createdAt)!,
+      })),
+    };
+    await writeAudit(db, {
+      actorId: actor.userId,
+      action: "identity.view_item",
+      targetType: type,
+      targetId: id,
+      reason: "Viewed author and reporter emails on a moderation item",
+      ipHash: c.get("ipHash"),
+    });
+  }
+
   return c.json({
     item: {
       targetType: type,
@@ -673,7 +708,11 @@ adminModerationRoute.get("/items/:type/:id", zValidator("param", targetParamsSch
         createdAt: iso(r.createdAt),
       })),
     },
-    reports: reportRows.map((r) => ({ ...r, createdAt: iso(r.createdAt) })),
+    reports: reportRows.map(({ reporterId: _reporterId, ...r }) => ({
+      ...r,
+      createdAt: iso(r.createdAt),
+    })),
+    ...(identity ? { identity } : {}),
     history: history.map((h) => ({
       id: h.id,
       source: h.source,

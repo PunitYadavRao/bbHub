@@ -1,4 +1,4 @@
-import { threadAlias } from "@bbhub/auth";
+import { devEmailEncryptionKey, parseEmailEncryptionKey, threadAlias } from "@bbhub/auth";
 import type { CampusSummary, PostCardDto } from "@bbhub/contracts";
 import { buildMediaVariantKey, buildPublicMediaUrl } from "@bbhub/media";
 
@@ -12,6 +12,10 @@ export function getSecrets() {
     aliasSecret:
       process.env.THREAD_ALIAS_SECRET ??
       "dev-thread-alias-secret-change-me-in-production-000000000000",
+    /** Null in production when EMAIL_ENCRYPTION_KEY is unset: sign-in emails are then not kept. */
+    emailEncryptionKey:
+      parseEmailEncryptionKey(process.env.EMAIL_ENCRYPTION_KEY) ??
+      (process.env.NODE_ENV === "production" ? null : devEmailEncryptionKey()),
     ipSalt: process.env.IP_HASH_SALT ?? "dev-ip-hash-salt-change-me-in-production-0000000000000000",
     mediaBaseUrl: process.env.NEXT_PUBLIC_MEDIA_URL ?? "http://localhost:4000/media/public",
     turnstileSecret: process.env.TURNSTILE_SECRET_KEY ?? "",

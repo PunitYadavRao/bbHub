@@ -13,15 +13,18 @@ import { useAdmin } from "@/components/admin-context";
 import { DataTablePagination } from "@/components/data-table-pagination";
 import { useToast } from "@/components/toast";
 import { AuditActionModal, EmptyState, StatusBadge, TableSkeleton } from "@/components/ui";
+import { UserActivityModal } from "@/components/user-activity-modal";
 import {
   type AdminUserRow,
   type LookedUpUser,
+  type RegisteredUsersResponse,
   adminApi,
+  canSeeIdentity,
   formatDateTime,
   isStaffRole,
 } from "@/lib/api";
 
-type ListView = "sanctioned" | "team";
+type ListView = "sanctioned" | "team" | "registered";
 
 function statusVariant(status: string) {
   return status === "active" ? "success" : status === "limited" ? "warning" : "error";
@@ -53,11 +56,27 @@ export default function UsersPage() {
   const [lifting, setLifting] = useState<AdminUserRow | null>(null);
   const [liftBusy, setLiftBusy] = useState(false);
 
+  const [registered, setRegistered] = useState<RegisteredUsersResponse | null>(null);
+  const [activityFor, setActivityFor] = useState<string | null>(null);
+  const closeActivity = useCallback(() => setActivityFor(null), []);
+
   const staff = isStaffRole(user?.role);
+  const superAdmin = canSeeIdentity(user?.role);
+
+  // /users?activity=<id> (linked from a moderation item) opens that account's activity.
+  useEffect(() => {
+    if (!superAdmin) return;
+    const id = new URLSearchParams(window.location.search).get("activity");
+    if (id) setActivityFor(id);
+  }, [superAdmin]);
 
   const loadList = useCallback(async () => {
     if (!staff) return;
     try {
+      if (view === "registered") {
+        setRegistered(await adminApi(`/admin/users/registered?page=${page}`));
+        return;
+      }
       setList(await adminApi(`/admin/users?view=${view}&page=${page}`));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't load users");
@@ -159,8 +178,8 @@ export default function UsersPage() {
         <div>
           <h1 className="page-title">Users & Roles</h1>
           <p className="page-sub">
-            Lookup by @handle or exact email · Plaintext emails are never stored; lookup hashes via
-            HMAC-SHA256 in memory
+            Lookup by @handle or exact email · Emails are stored encrypted and shown to super admins
+            only; every view is written to the audit log
           </p>
         </div>
       </div>
@@ -432,6 +451,16 @@ export default function UsersPage() {
                 <span style={{ color: "var(--admin-text-3)" }}>Created</span>
                 <span>{formatDateTime(lookedUp.createdAt)}</span>
               </div>
+              {superAdmin && (
+                <button
+                  type="button"
+                  className="kr-btn kr-btn-sm"
+                  style={{ alignSelf: "flex-start", marginTop: 4 }}
+                  onClick={() => setActivityFor(lookedUp.id)}
+                >
+                  Email, posts & reports
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -444,7 +473,8 @@ export default function UsersPage() {
               [
                 { key: "sanctioned", label: "Sanctioned" },
                 { key: "team", label: "Admin team" },
-              ] as const
+                ...(superAdmin ? [{ key: "registered", label: "Registered emails" }] : []),
+              ] as Array<{ key: ListView; label: string }>
             ).map((t) => (
               <button
                 key={t.key}
@@ -460,10 +490,76 @@ export default function UsersPage() {
             ))}
           </div>
           <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--admin-text-3)" }}>
-            {list?.total ?? 0} accounts
+            {view === "registered"
+              ? `${registered?.total ?? 0} accounts · ${registered?.emailsOnFile ?? 0} with email on file`
+              : `${list?.total ?? 0} accounts`}
           </span>
         </div>
-        {!list ? (
+        {view === "registered" ? (
+          !registered ? (
+            <TableSkeleton rows={6} />
+          ) : registered.users.length === 0 ? (
+            <EmptyState
+              icon={<RiGroupLine size={38} />}
+              title="No accounts yet"
+              sub="Everyone who signs in shows here."
+            />
+          ) : (
+            <div className="kr-table-scroll">
+              <table className="kr-table">
+                <thead>
+                  <tr>
+                    <th>Email</th>
+                    <th>Account</th>
+                    <th>Campus</th>
+                    <th>Posts</th>
+                    <th>Comments</th>
+                    <th>Reports filed</th>
+                    <th>Joined</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {registered.users.map((u) => (
+                    <tr key={u.id}>
+                      <td style={{ fontSize: 12 }}>
+                        {u.email ?? (
+                          <span style={{ color: "var(--admin-text-3)" }}>
+                            Not on file until next sign-in
+                          </span>
+                        )}
+                      </td>
+                      <td className="font-mono" style={{ fontSize: 12 }}>
+                        {u.handle ? `@${u.handle}` : `${u.id.slice(0, 8)}…`}
+                        {u.status !== "active" && (
+                          <span style={{ marginLeft: 6 }}>
+                            <StatusBadge label={u.status} variant={statusVariant(u.status)} />
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ fontSize: 12 }}>{u.campusName ?? "—"}</td>
+                      <td style={{ fontSize: 12 }}>{u.postCount}</td>
+                      <td style={{ fontSize: 12 }}>{u.commentCount}</td>
+                      <td style={{ fontSize: 12 }}>{u.reportsFiled}</td>
+                      <td style={{ fontSize: 12 }}>{formatDateTime(u.createdAt)}</td>
+                      <td>
+                        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                          <button
+                            type="button"
+                            className="kr-btn kr-btn-sm"
+                            onClick={() => setActivityFor(u.id)}
+                          >
+                            Activity
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : !list ? (
           <TableSkeleton rows={4} />
         ) : list.users.length === 0 ? (
           <EmptyState
@@ -535,14 +631,25 @@ export default function UsersPage() {
             </table>
           </div>
         )}
-        {list && list.total > 0 && (
-          <DataTablePagination
-            page={page}
-            pageSize={list.pageSize}
-            total={list.total}
-            onPageChange={setPage}
-          />
-        )}
+        {view === "registered"
+          ? registered &&
+            registered.total > 0 && (
+              <DataTablePagination
+                page={page}
+                pageSize={registered.pageSize}
+                total={registered.total}
+                onPageChange={setPage}
+              />
+            )
+          : list &&
+            list.total > 0 && (
+              <DataTablePagination
+                page={page}
+                pageSize={list.pageSize}
+                total={list.total}
+                onPageChange={setPage}
+              />
+            )}
       </div>
 
       <AuditActionModal
@@ -555,6 +662,8 @@ export default function UsersPage() {
         busy={liftBusy}
         onConfirm={liftSanction}
       />
+
+      <UserActivityModal userId={activityFor} onClose={closeActivity} />
     </div>
   );
 }

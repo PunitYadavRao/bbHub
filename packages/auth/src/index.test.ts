@@ -3,13 +3,17 @@ import {
   canModerateCampus,
   computeEmailHmac,
   constantTimeEqualHex,
+  decryptEmail,
+  devEmailEncryptionKey,
   domainMatchesAllowed,
+  encryptEmail,
   extractEmailDomain,
   generateCandidateHandles,
   generateOtpCode,
   getRegistrableDomain,
   hashOtpCode,
   isBlockedPersonalOrDisposableDomain,
+  parseEmailEncryptionKey,
   threadAlias,
   validateHandleFormat,
 } from "./index.js";
@@ -25,6 +29,22 @@ describe("@bbhub/auth", () => {
     const hash = hashOtpCode(code, hmac, pepper);
     expect(constantTimeEqualHex(hash, hashOtpCode(code, hmac, pepper))).toBe(true);
     expect(constantTimeEqualHex(hash, hashOtpCode("000000", hmac, pepper))).toBe(false);
+  });
+
+  it("encrypts sign-in emails so only the right key and account can read them", () => {
+    const key = devEmailEncryptionKey();
+    const userId = "0190f0e0-0000-7000-8000-000000000001";
+    const sealed = encryptEmail(" Student@Rishihood.edu.in ", userId, key);
+    expect(sealed).not.toContain("rishihood");
+    expect(sealed).not.toBe(encryptEmail("student@rishihood.edu.in", userId, key));
+    expect(decryptEmail(sealed, userId, key)).toBe("student@rishihood.edu.in");
+    expect(decryptEmail(sealed, "0190f0e0-0000-7000-8000-000000000002", key)).toBeNull();
+    expect(decryptEmail(sealed, userId, Buffer.alloc(32, 7))).toBeNull();
+    expect(decryptEmail("garbage", userId, key)).toBeNull();
+
+    expect(parseEmailEncryptionKey(Buffer.alloc(32, 1).toString("base64"))?.length).toBe(32);
+    expect(parseEmailEncryptionKey("too-short")).toBeNull();
+    expect(parseEmailEncryptionKey(undefined)).toBeNull();
   });
 
   it("generates stable per-thread aliases that cannot be linked across threads", () => {
