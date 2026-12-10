@@ -23,6 +23,7 @@ import { hasAdminRole } from "@bbhub/config";
 import { writeAudit as writeAuditRow } from "../lib/admin-scope.js";
 import { type ActorContext, type ApiEnv, requireAdmin } from "../lib/middleware.js";
 import { recordModerationEvent } from "../lib/moderation-events.js";
+import { readSignInEmails } from "../lib/user-emails.js";
 import { adminModerationRoute } from "./admin-moderation.js";
 
 export const adminRoute = new Hono<ApiEnv>();
@@ -479,6 +480,176 @@ adminRoute.get(
     });
   },
 );
+
+const registeredQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  q: z.string().trim().max(254).optional(),
+});
+
+/**
+ * Super admin: every registered account with its sign-in email and activity counts.
+ * Accounts created before emails were kept show email null until they sign in again.
+ */
+adminRoute.get(
+  "/users/registered",
+  requireAdmin("identity"),
+  zValidator("query", registeredQuerySchema),
+  async (c) => {
+    const actor = c.get("actor")!;
+    const { page, q } = c.req.valid("query");
+    const db = getDb();
+    const where = !q
+      ? undefined
+      : q.includes("@")
+        ? eq(schema.users.emailHmac, computeEmailHmac(q, getSecrets().emailPepper))
+        : eq(schema.users.handle, q.replace(/^@/, "").toLowerCase());
+
+    const [rows, [onFile]] = await Promise.all([
+      db
+        .select({
+          id: schema.users.id,
+          handle: schema.users.handle,
+          role: schema.users.role,
+          status: schema.users.status,
+          createdAt: schema.users.createdAt,
+          campusName: sql<string | null>`(
+            SELECT c.name FROM memberships m JOIN campuses c ON c.id = m.campus_id
+            WHERE m.user_id = "users"."id" ORDER BY m.is_primary DESC LIMIT 1)`,
+          postCount: sql<number>`(SELECT count(*)::int FROM posts p WHERE p.author_id = "users"."id")`,
+          commentCount: sql<number>`(
+            SELECT count(*)::int FROM comments cm WHERE cm.author_id = "users"."id")`,
+          reportsFiled: sql<number>`(
+            SELECT count(*)::int FROM reports r WHERE r.reporter_id = "users"."id")`,
+          total: sql<number>`count(*) OVER ()::int`,
+        })
+        .from(schema.users)
+        .where(where)
+        .orderBy(desc(schema.users.createdAt))
+        .limit(USERS_PAGE_SIZE)
+        .offset((page - 1) * USERS_PAGE_SIZE),
+      db.select({ n: sql<number>`count(*)::int` }).from(schema.userEmails),
+    ]);
+
+    const emails = await readSignInEmails(
+      db,
+      rows.map((r) => r.id),
+    );
+    await writeAudit({
+      actorId: actor.userId,
+      action: "identity.list_emails",
+      targetType: "user",
+      targetId: "registered",
+      after: { page, searched: Boolean(q), shown: rows.length },
+      reason: "Viewed the registered accounts list with emails",
+      ipHash: c.get("ipHash"),
+    });
+
+    c.header("Cache-Control", "private, no-store");
+    return c.json({
+      page,
+      pageSize: USERS_PAGE_SIZE,
+      total: rows[0]?.total ?? 0,
+      emailsOnFile: onFile?.n ?? 0,
+      users: rows.map(({ total: _total, ...u }) => ({ ...u, email: emails.get(u.id) ?? null })),
+    });
+  },
+);
+
+const ACTIVITY_LIMIT = 100;
+
+/** Super admin: one account's email, and everything it posted, commented and reported. */
+adminRoute.get("/users/:id/activity", requireAdmin("identity"), async (c) => {
+  const actor = c.get("actor")!;
+  const id = c.req.param("id") ?? "";
+  if (!z.string().uuid().safeParse(id).success) return c.json({ error: "User not found" }, 404);
+  const db = getDb();
+
+  const [user] = await db
+    .select({
+      id: schema.users.id,
+      handle: schema.users.handle,
+      role: schema.users.role,
+      status: schema.users.status,
+      createdAt: schema.users.createdAt,
+    })
+    .from(schema.users)
+    .where(eq(schema.users.id, id))
+    .limit(1);
+  if (!user) return c.json({ error: "User not found" }, 404);
+
+  const [emails, posts, comments, reports] = await Promise.all([
+    readSignInEmails(db, [id]),
+    db
+      .select({
+        id: schema.posts.id,
+        campusSlug: schema.campuses.slug,
+        kind: schema.posts.kind,
+        title: schema.posts.title,
+        body: schema.posts.body,
+        status: schema.posts.status,
+        moderationStatus: schema.posts.moderationStatus,
+        reportCount: schema.posts.reportCount,
+        createdAt: schema.posts.createdAt,
+      })
+      .from(schema.posts)
+      .innerJoin(schema.campuses, eq(schema.campuses.id, schema.posts.campusId))
+      .where(eq(schema.posts.authorId, id))
+      .orderBy(desc(schema.posts.createdAt))
+      .limit(ACTIVITY_LIMIT),
+    db
+      .select({
+        id: schema.comments.id,
+        postId: schema.comments.postId,
+        campusSlug: schema.campuses.slug,
+        body: schema.comments.body,
+        status: schema.comments.status,
+        moderationStatus: schema.comments.moderationStatus,
+        reportCount: schema.comments.reportCount,
+        createdAt: schema.comments.createdAt,
+      })
+      .from(schema.comments)
+      .innerJoin(schema.campuses, eq(schema.campuses.id, schema.comments.campusId))
+      .where(eq(schema.comments.authorId, id))
+      .orderBy(desc(schema.comments.createdAt))
+      .limit(ACTIVITY_LIMIT),
+    db
+      .select({
+        id: schema.reports.id,
+        targetType: schema.reports.targetType,
+        targetId: schema.reports.targetId,
+        reason: schema.reports.reason,
+        note: schema.reports.detail,
+        status: schema.reports.status,
+        createdAt: schema.reports.createdAt,
+        excerpt: sql<string | null>`CASE ${schema.reports.targetType}
+          WHEN 'post' THEN (SELECT left(coalesce(p.title, p.body), 160) FROM posts p
+                            WHERE p.id = ${schema.reports.targetId})
+          ELSE (SELECT left(cm.body, 160) FROM comments cm WHERE cm.id = ${schema.reports.targetId})
+        END`,
+      })
+      .from(schema.reports)
+      .where(eq(schema.reports.reporterId, id))
+      .orderBy(desc(schema.reports.createdAt))
+      .limit(ACTIVITY_LIMIT),
+  ]);
+
+  await writeAudit({
+    actorId: actor.userId,
+    action: "identity.view_user",
+    targetType: "user",
+    targetId: id,
+    reason: "Viewed an account's email, posts, comments and reports",
+    ipHash: c.get("ipHash"),
+  });
+
+  c.header("Cache-Control", "private, no-store");
+  return c.json({
+    user: { ...user, email: emails.get(id) ?? null },
+    posts,
+    comments,
+    reports,
+  });
+});
 
 const STATUS_DECISIONS: Record<string, string> = {
   banned: "ban",

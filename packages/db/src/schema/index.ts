@@ -117,7 +117,7 @@ export const campusModules = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// Identity Vault: NEVER store plain-text emails!
+// Identity Vault: NEVER store plain-text emails (the encrypted copy lives in user_emails)!
 // ---------------------------------------------------------------------------
 
 export const presetAvatars = pgTable("preset_avatars", {
@@ -151,6 +151,20 @@ export const users = pgTable(
       .where(sql`${table.status} <> 'active'`),
   ],
 );
+
+/**
+ * The email each account signed in with, AES-256-GCM encrypted (see encryptEmail in @bbhub/auth).
+ * Readable only by super admins through the admin API; every read is written to audit_log.
+ * Filled at sign-in, so accounts created before 0003 appear after their next sign-in.
+ */
+export const userEmails = pgTable("user_emails", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  emailCiphertext: text("email_ciphertext").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 export const sessions = pgTable(
   "sessions",

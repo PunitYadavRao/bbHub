@@ -57,7 +57,7 @@ export async function sendOtpEmail(input: SendOtpMailInput): Promise<{ delivered
   const text = [
     `Your BBHub verification code for ${input.campusName} is: ${input.code}`,
     "",
-    "This code expires in 10 minutes. Your email address is hashed in memory and never stored in our database.",
+    "This code expires in 10 minutes. Your email address is stored only in encrypted form and is never shown publicly.",
   ].join("\n");
 
   const resendKey = process.env.RESEND_API_KEY;

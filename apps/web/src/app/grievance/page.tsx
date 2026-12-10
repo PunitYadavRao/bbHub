@@ -48,9 +48,10 @@ export default function GrievancePage() {
           Grievance Officer &amp; Data Rights
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-[#555]">
-          BBHub operates as a student-run intermediary. Raw emails are never stored in plain text
-          (only a salted HMAC digest is retained for duplicate-account and ban enforcement), EXIF
-          metadata is stripped from uploads, and IP addresses are rotated daily.
+          BBHub operates as a student-run intermediary. Emails are never stored in plain text (a
+          salted HMAC digest for duplicate-account and ban enforcement, and an encrypted copy only
+          super administrators can open), EXIF metadata is stripped from uploads, and IP addresses
+          are rotated daily.
         </p>
 
         <div className="mt-4 rounded-xl bg-[#f6f6f4] p-4 text-sm">

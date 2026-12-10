@@ -181,6 +181,12 @@ export interface ModerationItemDetail {
     weight: number;
     createdAt: string;
   }>;
+  /** Present only for super admins; reporters are in the same order as `reports`. */
+  identity?: {
+    authorId: string;
+    authorEmail: string | null;
+    reporters: Array<{ userId: string; email: string | null; reason: string; createdAt: string }>;
+  };
   history: Array<{
     id: string;
     source: "model" | "system" | "human";
@@ -236,6 +242,70 @@ export interface AdminUserRow {
   campusName: string | null;
   updatedAt: string;
   createdAt: string;
+}
+
+/** Super admin only: an account with its sign-in email (null until it signs in again). */
+export interface RegisteredUserRow {
+  id: string;
+  email: string | null;
+  handle: string | null;
+  role: string;
+  status: string;
+  campusName: string | null;
+  postCount: number;
+  commentCount: number;
+  reportsFiled: number;
+  createdAt: string;
+}
+
+export interface RegisteredUsersResponse {
+  page: number;
+  pageSize: number;
+  total: number;
+  emailsOnFile: number;
+  users: RegisteredUserRow[];
+}
+
+export interface UserActivity {
+  user: {
+    id: string;
+    email: string | null;
+    handle: string | null;
+    role: string;
+    status: string;
+    createdAt: string;
+  };
+  posts: Array<{
+    id: string;
+    campusSlug: string;
+    kind: string;
+    title: string | null;
+    body: string;
+    status: string;
+    moderationStatus: string;
+    reportCount: number;
+    createdAt: string;
+  }>;
+  comments: Array<{
+    id: string;
+    postId: string;
+    campusSlug: string;
+    body: string;
+    status: string;
+    moderationStatus: string;
+    reportCount: number;
+    createdAt: string;
+  }>;
+  reports: Array<{
+    id: string;
+    targetType: "post" | "comment";
+    targetId: string;
+    reason: string;
+    note: string | null;
+    status: string;
+    excerpt: string | null;
+    createdAt: string;
+  }>;
 }
 
 export interface AdminDropRow {
@@ -311,6 +381,11 @@ export function canOpenAdminPanel(user: { role: string; status: string } | null)
 
 export function isStaffRole(role?: string | null): boolean {
   return hasAdminRole(role ?? "", "staff");
+}
+
+/** Super admins may see sign-in emails. The API checks this again on every request. */
+export function canSeeIdentity(role?: string | null): boolean {
+  return hasAdminRole(role ?? "", "identity");
 }
 
 export function isModeratorRole(role?: string | null): boolean {

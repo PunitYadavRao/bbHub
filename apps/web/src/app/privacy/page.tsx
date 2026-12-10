@@ -5,7 +5,7 @@ import { LegalDoc, Section, Table } from "@/components/legal-doc";
 export const metadata: Metadata = {
   title: "Privacy Policy | BBHub",
   description:
-    "How BBHub collects, protects and deletes your data. Raw emails are never stored, posts are anonymous by default, and you can export or erase your account anytime.",
+    "How BBHub collects, protects and deletes your data. Emails are stored encrypted and never shown publicly, posts are anonymous by default, and you can export or erase your account anytime.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -54,7 +54,7 @@ export default function PrivacyPage() {
           rows={[
             [
               "Verification",
-              "A one-time college email address used to send a 6-digit code. See section 3 for how it is handled.",
+              "The college email you sign in with, stored encrypted. See section 3 for how it is handled.",
             ],
             [
               "Account",
@@ -77,9 +77,11 @@ export default function PrivacyPage() {
       <Section id="never" title="3. What we never store">
         <ul>
           <li>
-            <strong>Your raw email address.</strong> We compute a salted HMAC-SHA256 digest of your
-            lower-cased email in memory and keep only the digest, used to stop duplicate accounts
-            and enforce bans. The digest cannot be reversed into your email.
+            <strong>Your email in readable form.</strong> We keep a salted HMAC-SHA256 digest of
+            your lower-cased email to stop duplicate accounts and enforce bans, and a copy of the
+            email encrypted with AES-256-GCM. Only BBHub&rsquo;s super administrators can decrypt
+            it, to enforce these rules, and every time they do is recorded in an audit log. It is
+            never shown to other users or campus moderators.
           </li>
           <li>
             <strong>Image metadata.</strong> EXIF data, including GPS coordinates, is stripped from
@@ -113,7 +115,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           Anonymous to the public does not mean unaccountable. Our servers know which account wrote
-          what so that we can enforce rules. We disclose that link only to comply with a valid legal
+          and reported what, and BBHub&rsquo;s super administrators can see it to enforce rules;
+          each look is logged. Outside BBHub we disclose that link only to comply with a valid legal
           order, or to prevent imminent harm.
         </p>
       </Section>

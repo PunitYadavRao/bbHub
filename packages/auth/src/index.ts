@@ -1,4 +1,12 @@
-import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from "node:crypto";
 import {
   DISPOSABLE_DOMAIN_SAMPLES,
   FREE_EMAIL_DOMAINS,
@@ -18,11 +26,68 @@ const DISPOSABLE_SET = new Set<string>([
 // ---------------------------------------------------------------------------
 
 /**
- * Computes email_hmac = HMAC-SHA256(lower(email), server pepper).
- * Raw emails are NEVER saved to Postgres.
+ * Computes email_hmac = HMAC-SHA256(lower(email), server pepper): the lookup key for accounts.
+ * The email itself is only stored encrypted, in user_emails (see encryptEmail).
  */
 export function computeEmailHmac(email: string, pepper: string): string {
   return createHmac("sha256", pepper).update(email.trim().toLowerCase()).digest("hex");
+}
+
+// ---------------------------------------------------------------------------
+// Sign-in email, encrypted for super admins only
+// ---------------------------------------------------------------------------
+
+const EMAIL_CIPHER = "aes-256-gcm";
+const EMAIL_CIPHER_VERSION = "v1";
+
+/**
+ * Reads EMAIL_ENCRYPTION_KEY (32 random bytes, base64: `openssl rand -base64 32`).
+ * Returns null when it is missing or the wrong length.
+ */
+export function parseEmailEncryptionKey(raw: string | undefined | null): Buffer | null {
+  if (!raw) return null;
+  const key = Buffer.from(raw.trim(), "base64");
+  return key.length === 32 ? key : null;
+}
+
+/** A fixed key for local development only; production must set EMAIL_ENCRYPTION_KEY. */
+export function devEmailEncryptionKey(): Buffer {
+  return createHash("sha256").update("bbhub-dev-email-encryption-key").digest();
+}
+
+/**
+ * Encrypts the lower-cased email with AES-256-GCM. The user id is bound as associated data,
+ * so a ciphertext copied onto another account's row will not decrypt.
+ * Format: v1:<iv>:<tag>:<ciphertext>, each part base64url.
+ */
+export function encryptEmail(email: string, userId: string, key: Buffer): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv(EMAIL_CIPHER, key, iv);
+  cipher.setAAD(Buffer.from(userId, "utf8"));
+  const body = Buffer.concat([cipher.update(email.trim().toLowerCase(), "utf8"), cipher.final()]);
+  return [
+    EMAIL_CIPHER_VERSION,
+    iv.toString("base64url"),
+    cipher.getAuthTag().toString("base64url"),
+    body.toString("base64url"),
+  ].join(":");
+}
+
+/** Reverses encryptEmail; null if the payload, key or user id does not match. */
+export function decryptEmail(payload: string, userId: string, key: Buffer): string | null {
+  const [version, iv, tag, body] = payload.split(":");
+  if (version !== EMAIL_CIPHER_VERSION || !iv || !tag || body === undefined) return null;
+  try {
+    const decipher = createDecipheriv(EMAIL_CIPHER, key, Buffer.from(iv, "base64url"));
+    decipher.setAAD(Buffer.from(userId, "utf8"));
+    decipher.setAuthTag(Buffer.from(tag, "base64url"));
+    return Buffer.concat([
+      decipher.update(Buffer.from(body, "base64url")),
+      decipher.final(),
+    ]).toString("utf8");
+  } catch {
+    return null;
+  }
 }
 
 export function hashOtpCode(code: string, emailHmac: string, pepper: string): string {
