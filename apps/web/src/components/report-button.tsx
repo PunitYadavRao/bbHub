@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReportReason } from "@bbhub/config";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FiFlag } from "react-icons/fi";
 import { apiFetch } from "@/lib/api";
@@ -65,6 +65,45 @@ export function ReportButton({
   const [note, setNote] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
+
+  // The menu is portalled to <body> with fixed positioning so the next card or a clipping
+  // ancestor can never cover it. It opens downward, or upward when there is more room above.
+  const place = useCallback(() => {
+    const btn = wrapRef.current?.getBoundingClientRect();
+    const menu = menuRef.current;
+    if (!btn || !menu) return;
+    const gap = 8;
+    const margin = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = menu.offsetWidth;
+    const height = menu.scrollHeight;
+    const below = vh - btn.bottom - gap - margin;
+    const above = btn.top - gap - margin;
+    const openUp = height > below && above > below;
+    const maxHeight = Math.max(120, openUp ? above : below);
+    const shown = Math.min(height, maxHeight);
+    const top = openUp ? btn.top - gap - shown : btn.bottom + gap;
+    const rawLeft = variant === "post" ? btn.right - width : btn.left;
+    const left = Math.min(Math.max(margin, rawLeft), vw - width - margin);
+    setPos({ top, left, maxHeight });
+  }, [variant]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, noteFor, place]);
 
   useEffect(() => {
     if (reported) setDone(true);
@@ -73,7 +112,8 @@ export function ReportButton({
   useEffect(() => {
     if (!open) return;
     function onPointer(e: MouseEvent) {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!wrapRef.current?.contains(t) && !menuRef.current?.contains(t)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
@@ -97,10 +137,15 @@ export function ReportButton({
   }
 
   async function send(reason: ReportReason, withNote?: string) {
+    if (sending) return;
     setSending(true);
+    // A request that never answers must not leave the menu frozen: give up after 15 s.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
     try {
       const res = await apiFetch<{ ok: boolean; alreadyReported?: boolean }>("/reports", {
         method: "POST",
+        signal: controller.signal,
         body: JSON.stringify({
           targetType,
           targetId,
@@ -118,9 +163,14 @@ export function ReportButton({
             ? "Thanks. We'll look at this quickly. If someone is in danger, call Tele-MANAS 14416."
             : "Thanks. A moderator will take a look. Nobody can see who reported.",
       );
-    } catch {
-      setToast("Couldn't send that report. Try again in a bit.");
+    } catch (err) {
+      setToast(
+        err instanceof Error && err.message && err.name !== "AbortError"
+          ? `Couldn't send that report: ${err.message}`
+          : "Couldn't send that report. Try again in a bit.",
+      );
     } finally {
+      clearTimeout(timer);
       setSending(false);
     }
   }
@@ -144,58 +194,65 @@ export function ReportButton({
         {done ? "Reported" : "Report"}
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          aria-label="Why are you reporting this?"
-          className={`absolute top-full z-30 mt-2 w-64 rounded-xl border border-[#e7e7e5] bg-white p-1.5 text-left ${
-            variant === "post" ? "right-0" : "left-0"
-          }`}
-        >
-          <p className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold text-[#6f6f6f]">
-            Why are you reporting this?
-          </p>
-          {noteFor ? (
-            <form
-              className="space-y-2 p-1.5"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void send(noteFor, note);
-              }}
-            >
-              <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                maxLength={500}
-                rows={3}
-                autoFocus
-                placeholder="Tell us what's wrong (optional)"
-                className="w-full resize-none rounded-lg border border-[#e7e7e5] p-2 text-xs text-[#262626] outline-none focus:border-[#E8262B]"
-              />
-              <button
-                type="submit"
-                disabled={sending}
-                className="w-full rounded-lg bg-[#E8262B] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label="Why are you reporting this?"
+            style={{
+              top: pos?.top ?? 0,
+              left: pos?.left ?? 0,
+              maxHeight: pos?.maxHeight,
+              visibility: pos ? "visible" : "hidden",
+            }}
+            className="fixed z-[55] w-64 max-w-[calc(100vw-16px)] overflow-y-auto rounded-xl border border-[#e7e7e5] bg-white p-1.5 text-left"
+          >
+            <p className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold text-[#6f6f6f]">
+              Why are you reporting this?
+            </p>
+            {noteFor ? (
+              <form
+                className="space-y-2 p-1.5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void send(noteFor, note);
+                }}
               >
-                {sending ? "Sending..." : "Send report"}
-              </button>
-            </form>
-          ) : (
-            REASONS.map((r) => (
-              <button
-                key={r.value}
-                type="button"
-                role="menuitem"
-                disabled={sending}
-                onClick={() => (r.value === "other" ? setNoteFor("other") : void send(r.value))}
-                className="block w-full rounded-lg px-2.5 py-1.5 text-left text-xs text-[#262626] hover:bg-red-50 hover:text-[#E8262B] disabled:opacity-60"
-              >
-                {r.label}
-              </button>
-            ))
-          )}
-        </div>
-      )}
+                <textarea
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={500}
+                  rows={3}
+                  autoFocus
+                  placeholder="Tell us what's wrong (optional)"
+                  className="w-full resize-none rounded-lg border border-[#e7e7e5] p-2 text-xs text-[#262626] outline-none focus:border-[#E8262B]"
+                />
+                <button
+                  type="submit"
+                  disabled={sending}
+                  className="w-full rounded-lg bg-[#E8262B] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                >
+                  {sending ? "Sending..." : "Send report"}
+                </button>
+              </form>
+            ) : (
+              REASONS.map((r) => (
+                <button
+                  key={r.value}
+                  type="button"
+                  role="menuitem"
+                  disabled={sending}
+                  onClick={() => (r.value === "other" ? setNoteFor("other") : void send(r.value))}
+                  className="block w-full rounded-lg px-2.5 py-1.5 text-left text-xs text-[#262626] hover:bg-red-50 hover:text-[#E8262B] disabled:opacity-60"
+                >
+                  {r.label}
+                </button>
+              ))
+            )}
+          </div>,
+          document.body,
+        )}
 
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
     </div>
